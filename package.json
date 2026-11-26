@@ -1,0 +1,9 @@
+{
+  "name": "frostbite",
+  "private": true,
+  "type": "module",
+  "description": "What's in the freezer, and what to eat first.",
+  "scripts": {
+    "test": "node --test test/*.test.mjs && node test/e2e.mjs"
+  }
+}

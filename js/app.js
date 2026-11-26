@@ -1,0 +1,152 @@
+// Frostbite: a sticker on each freezer shelf or bin. Tap it to see what's in there and how long it's been frozen,
+// add what you put in, and take out what you use. The oldest things come up first, here and on the Dispatch slip.
+import { $, h, mount, toast, sheet, confirmSheet, route, go, dayText, ageText, today, buzz } from './kit/ui.js';
+import { Ledger, takeConnectLink } from './kit/ledger.js';
+import { tagUrl, uniqueSlug, newId } from './kit/tags.js';
+import { nfcPanel } from './kit/panel.js';
+import { CATS, guessCat, status, useFirst } from './food.js';
+import { SAMPLE } from './sample.js';
+
+const demo = new URLSearchParams(location.search).has('demo');
+takeConnectLink('frostbite');
+const ledger = new Ledger('frostbite', { demo: demo ? SAMPLE : null });
+const app = $('#app');
+const freezers = () => ledger.docs('freezers').sort((a, b) => a.name.localeCompare(b.name));
+const zones = () => ledger.docs('zones').sort((a, b) => (a.order ?? 99) - (b.order ?? 99) || a.name.localeCompare(b.name));
+const items = () => ledger.docs('items');
+const zone = id => ledger.doc('zones', id);
+const inZone = id => items().filter(i => i.zone === id).sort((a, b) => status(b).frac - status(a).frac);
+const CHIP = { ok: ['ok', ''], soon: ['warn', 'use soon'], past: ['bad', 'past best'] };
+const placeOf = z => { const zz = zone(z); const f = zz && ledger.doc('freezers', zz.freezer); return [f?.name, zz?.name].filter(Boolean).join(' · '); };
+
+function itemRow(it, showPlace = false) {
+  const s = status(it);
+  return h('li', {}, h('button', { type: 'button', class: 'row', onclick: () => itemSheet(it) },
+    h('span', { class: 'main' }, h('span', { class: 't' }, it.name + (it.qty > 1 ? ` × ${it.qty}` : '')),
+      h('span', { class: 's' }, [showPlace ? placeOf(it.zone) : null, `${ageText(it.added)} in`, (CATS[it.cat] || CATS.other)[0]].filter(Boolean).join(' · '))),
+    s.state !== 'ok' ? h('span', { class: 'chip ' + CHIP[s.state][0] }, CHIP[s.state][1]) : h('span', { class: 'meta' }, s.left > 0 ? `${s.left} mo left` : '')));
+}
+
+function renderHome() {
+  const first = useFirst(items(), 6);
+  return [
+    first.length ? h('section', {}, h('h2', {}, 'Eat these first'), h('ul', { class: 'list' }, first.map(x => itemRow(x.i, true)))) : null,
+    freezers().map(f => h('section', {}, h('h2', {}, f.name), f.place ? h('p', { class: 'muted' }, f.place) : null,
+      h('ul', { class: 'list' }, zones().filter(z => z.freezer === f.id).map(z => {
+        const n = inZone(z.id).reduce((t, i) => t + (i.qty || 1), 0);
+        return h('li', {}, h('a', { class: 'row', href: '#' + z.id }, h('span', { class: 'main' }, h('span', { class: 't' }, z.name), h('span', { class: 's' }, n ? `${n} thing${n > 1 ? 's' : ''}` : 'empty')), h('span', { class: 'meta' }, '›')));
+      })),
+      h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn ghost', onclick: () => editZone(null, f.id) }, `Add a shelf to ${f.name}`)))),
+    !freezers().length ? h('p', { class: 'empty' }, 'No freezers yet. Add one, then a sticker for each shelf or bin in it.') : null,
+    h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn', onclick: () => editFreezer(null) }, 'Add a freezer')),
+    h('p', { class: 'muted small' }, 'Times are FoodSafety.gov\'s for quality at 0 °F. Food kept frozen stays safe; it just loses flavour and texture.'),
+  ];
+}
+
+function renderZone(z) {
+  const f = ledger.doc('freezers', z.freezer);
+  const list = inZone(z.id);
+  return [
+    h('p', { class: 'crumb' }, h('a', { href: '#' }, '‹ All freezers')),
+    h('div', { class: 'tape-wrap' }, h('span', { class: 'tape-cap' }, f?.name || 'Freezer'), h('div', { class: 'tape' }, z.name)),
+    h('div', { class: 'btns stack' }, h('button', { type: 'button', class: 'btn big', onclick: () => addItem(z) }, 'Put something in')),
+    list.length ? h('ul', { class: 'list' }, list.map(i => itemRow(i))) : h('p', { class: 'empty' }, 'Empty.'),
+    h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn ghost', onclick: () => editZone(z) }, 'Rename or move')),
+    nfcPanel(tagUrl('f', z.id), { note: 'Inside the freezer on a plastic bin or shelf front, stuck on at room temperature and pressed hard. On the metal outside, use an anti-metal tag.' }),
+  ];
+}
+
+async function addItem(z) {
+  const names = [...new Set(items().map(i => i.name))].sort();
+  const dl = h('datalist', { id: 'past-names' }, names.map(n => h('option', { value: n })));
+  const v = await sheet({ title: 'Into ' + z.name, ok: 'Add', body: dl, fields: [
+    { name: 'name', label: 'What', required: true, list: 'past-names', placeholder: 'Chicken thighs' },
+    { name: 'qty', label: 'How many', type: 'number', value: 1, inputmode: 'numeric', min: 1 },
+    { name: 'added', label: 'Frozen on', type: 'date', value: today() },
+    { name: 'cat', label: 'Kind (sets how long it keeps)', type: 'select', value: '', options: [['', 'Guess from the name'], ...Object.entries(CATS).map(([k, v]) => [k, `${v[0]} (${v[2]} mo)`])] },
+    { name: 'note', label: 'Note', placeholder: 'Marinated; 2 lb' },
+  ] });
+  if (!v || v.__danger || !v.name) return;
+  ledger.put('items', { id: newId(6), name: v.name, zone: z.id, qty: Math.max(1, parseInt(v.qty, 10) || 1), added: v.added || today(), cat: v.cat || guessCat(v.name), note: v.note });
+  buzz(50); toast(`${v.name} added.`); render();
+}
+
+async function itemSheet(it) {
+  const s = status(it);
+  const v = await sheet({ title: it.name, ok: it.qty > 1 ? 'Took one out' : 'Used it up', danger: 'Edit',
+    body: h('div', {}, h('p', {}, `${it.qty || 1} in ${placeOf(it.zone)}. Frozen ${dayText(it.added)}, ${ageText(it.added)} ago.`),
+      h('p', { class: 'muted' }, `${(CATS[it.cat] || CATS.other)[0]}: best within ${it.keep || (CATS[it.cat] || CATS.other)[2]} months. ${s.state === 'past' ? 'Past its best: eat it soon.' : s.state === 'soon' ? 'Use it soon.' : `${s.left} months to go.`}`),
+      it.note ? h('p', {}, it.note) : null) });
+  if (!v) return;
+  if (v.__danger) return editItem(it);
+  if ((it.qty || 1) > 1) ledger.put('items', { ...it, qty: it.qty - 1 }); else ledger.del('items', it.id);
+  buzz(40); toast(it.qty > 1 ? `${it.qty - 1} left.` : 'Gone.'); render();
+}
+
+async function editItem(it) {
+  const v = await sheet({ title: 'Edit ' + it.name, danger: 'Delete', fields: [
+    { name: 'name', label: 'What', value: it.name, required: true },
+    { name: 'qty', label: 'How many', type: 'number', value: it.qty || 1, inputmode: 'numeric' },
+    { name: 'added', label: 'Frozen on', type: 'date', value: it.added },
+    { name: 'cat', label: 'Kind', type: 'select', value: it.cat, options: Object.entries(CATS).map(([k, v]) => [k, `${v[0]} (${v[2]} mo)`]) },
+    { name: 'keep', label: 'Best within (months), if not the usual', type: 'number', value: it.keep || '', inputmode: 'numeric' },
+    { name: 'zone', label: 'Shelf', type: 'select', value: it.zone, options: zones().map(z => [z.id, placeOf(z.id)]) },
+    { name: 'note', label: 'Note', value: it.note },
+  ] });
+  if (!v) return;
+  if (v.__danger) { if (await confirmSheet(`Delete ${it.name}?`, 'For something thrown out or entered by mistake.', 'Delete')) ledger.del('items', it.id); render(); return; }
+  ledger.put('items', { ...it, name: v.name, qty: Math.max(1, parseInt(v.qty, 10) || 1), added: v.added, cat: v.cat, keep: Number(v.keep) || null, zone: v.zone, note: v.note });
+  render();
+}
+
+async function editFreezer(f) {
+  const v = await sheet({ title: f ? f.name : 'New freezer', fields: [
+    { name: 'name', label: 'Name', value: f?.name, required: true, placeholder: 'Garage chest freezer' },
+    { name: 'place', label: 'Where', value: f?.place } ] });
+  if (!v || v.__danger || !v.name) return;
+  const id = f?.id || uniqueSlug(v.name, new Set(freezers().map(x => x.id)));
+  ledger.put('freezers', { ...(f || {}), id, ...v });
+  render();
+}
+
+async function editZone(z, freezerId = z?.freezer, presetId = null) {
+  if (!freezers().length) { toast('Add a freezer first.', 'bad'); return; }
+  const v = await sheet({ title: z ? z.name : 'New shelf or bin', danger: z ? 'Delete' : null, fields: [
+    { name: 'name', label: 'Name', value: z?.name, required: true, placeholder: 'Top basket' },
+    { name: 'freezer', label: 'In', type: 'select', value: freezerId || freezers()[0].id, options: freezers().map(f => [f.id, f.name]) },
+    { name: 'order', label: 'Order', type: 'number', value: z?.order ?? zones().length + 1, inputmode: 'numeric' } ] });
+  if (!v) return;
+  if (v.__danger) {
+    if (inZone(z.id).length) { toast('Move or use up what\'s in it first.', 'bad'); return; }
+    if (await confirmSheet(`Delete ${z.name}?`, 'Its sticker will open "not found".', 'Delete')) { ledger.del('zones', z.id); go('#'); }
+    return;
+  }
+  const id = z?.id || presetId || uniqueSlug(`${freezers().find(f => f.id === v.freezer)?.name || ''} ${v.name}`, new Set(zones().map(x => x.id)));
+  ledger.put('zones', { ...(z || {}), id, name: v.name, freezer: v.freezer, order: Number(v.order) || 99 });
+  go('#' + id); render();
+}
+
+function render() {
+  const r = route();
+  if (!ledger.connected) {
+    mount(app, h('div', { class: 'card' }, h('h2', {}, 'Connect first'),
+      h('p', {}, 'Frostbite keeps its lists in your Switchboard ledger. Open Switchboard and press Connect beside Frostbite.'),
+      h('div', { class: 'btns' }, h('a', { class: 'btn', href: 'https://tag.junkdrawer.works/#apps' }, 'Open Switchboard'), h('a', { class: 'btn ghost', href: '?demo' }, 'Try the sample'))));
+    return;
+  }
+  let body;
+  if (r.view === 'item') {
+    const z = zone(r.id);
+    body = z ? renderZone(z) : [h('p', { class: 'crumb' }, h('a', { href: '#' }, '‹ All freezers')), h('p', { class: 'empty' }, ledger.has('zones') ? 'This sticker isn\'t a shelf yet.' : 'Loading…'),
+      ledger.has('zones') ? h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn', onclick: () => editZone(null, null, r.id) }, 'Make it a shelf')) : null];
+  } else body = renderHome();
+  mount(app, body);
+  const st = $('#sync'); st.className = 'sync ' + ledger.state; st.textContent = ledger.statusText();
+  document.title = r.view === 'item' && zone(r.id) ? `${zone(r.id).name} · Frostbite` : 'Frostbite';
+}
+window.addEventListener('hashchange', () => { render(); scrollTo(0, 0); });
+ledger.on(() => { const st = $('#sync'); if (st) { st.className = 'sync ' + ledger.state; st.textContent = ledger.statusText(); } });
+render();
+if (ledger.connected) ledger.sync(['freezers', 'zones', 'items']).then(render);
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+window.__frostbite = { ledger, render };

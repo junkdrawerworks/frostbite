@@ -52,7 +52,8 @@ function renderZone(z) {
     h('div', { class: 'btns stack' }, h('button', { type: 'button', class: 'btn big', onclick: () => addItem(z) }, 'Put something in')),
     list.length ? h('ul', { class: 'list' }, list.map(i => itemRow(i))) : h('p', { class: 'empty' }, 'Empty.'),
     h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn ghost', onclick: () => editZone(z) }, 'Rename or move')),
-    nfcPanel(tagUrl('f', z.id), { note: 'Inside the freezer on a plastic bin or shelf front, stuck on at room temperature and pressed hard. On the metal outside, use an anti-metal tag.' }),
+    nfcPanel(tagUrl('f', z.id), { note: 'Inside the freezer on a plastic bin or shelf front, stuck on at room temperature and pressed hard. On the metal outside, use an anti-metal tag.',
+      tagged: z.tagged, onWritten: () => { ledger.put('zones', { ...(zone(z.id) || z), tagged: today() }); render(); } }),
   ];
 }
 

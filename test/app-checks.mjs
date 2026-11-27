@@ -19,6 +19,8 @@ export async function appChecks({ page, ctx, base, assert, problems }) {
   await page.waitForSelector('.row >> text=Chicken thighs × 2');
   await page.click('text=Write sticker');
   await page.waitForFunction(() => window.__nfc.writes[0] === 'https://tag.junkdrawer.works/f/chest-basket');
+  await page.waitForFunction(() => /^Written [A-Z][a-z]{2} \d{1,2}, \d{4}\.$/.test(document.querySelector('.nfc .state')?.textContent || ''));
+  assert.equal(await page.locator('.nfc > .msg:last-child').textContent(), 'Written. Tap it with the phone to check it opens this page.');
   await page.goto(base + '?demo#new-bin');
   await page.click('text=Make it a shelf');
   await page.fill('#f-name', 'Ice cream bin');

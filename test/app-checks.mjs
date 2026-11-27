@@ -25,7 +25,7 @@ export async function appChecks({ page, ctx, base, assert, problems }) {
   assert.equal(await page.evaluate(() => window.__frostbite.ledger.docs('items').find(i => i.name === 'Shrimp, 2 lb').cat), 'shrimp');
   // put in today reads that way (not "today in" or "today ago"); older things say how long they've been in
   assert.match(await page.locator('.row', { hasText: 'Shrimp, 2 lb' }).locator('.s').textContent(), /^frozen today · /);
-  assert.match(await page.locator('.row', { hasText: 'Chicken thighs' }).locator('.s').textContent(), /^in for 10 mo · /);
+  assert.match(await page.locator('.row', { hasText: 'Chicken thighs' }).locator('.s').textContent(), /^in for 10\u00a0mo · /, 'a number wraps with its "mo"');
   await dateChecks({ page, assert });
   await page.click('.row >> text=Shrimp, 2 lb');
   await page.waitForSelector('dialog >> text=1 in Chest freezer · Top basket. Frozen today.');

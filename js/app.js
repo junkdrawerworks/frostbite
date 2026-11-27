@@ -18,8 +18,9 @@ const zone = id => ledger.doc('zones', id);
 const inZone = id => items().filter(i => i.zone === id).map(i => ({ i, s: status(i) })).sort(byTime).map(x => x.i);
 const months = n => n == 1 ? '1 month' : `${n} months`;
 const CHIP = { ok: ['ok', ''], soon: ['warn', 'use soon'], past: ['bad', 'past best'] };
-// How long it's been in, for a row ('frozen today', 'in for 3 days'), and when it went in, for a sentence.
-const inFor = day => { const d = daysSince(day); return d == null ? '' : d < 1 ? 'frozen today' : `in for ${ageText(day)}`; };
+// How long it's been in, for a row ('frozen today', 'in for 3 days', its number never wrapped away from 'mo'), and when
+// it went in, for a sentence.
+const inFor = day => { const d = daysSince(day); return d == null ? '' : d < 1 ? 'frozen today' : `in for ${ageText(day).replace(' ', '\u00a0')}`; };
 const frozenOn = day => { const d = daysSince(day); return d == null ? 'No freezing date.' : d <= 1 ? `Frozen ${agoText(day)}.` : `Frozen ${dayText(day)}, ${agoText(day)}.`; };
 // A new freezer or shelf waits until this phone has heard from the ledger (before that its copy can't say which names
 // are taken, and a save would replace the one another device has under that name), and asks for the latest first.

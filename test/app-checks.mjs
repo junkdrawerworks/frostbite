@@ -14,6 +14,12 @@ export async function appChecks({ page, ctx, base, assert, problems }) {
   await page.click('dialog >> button[type=submit]');
   await page.waitForSelector('.row >> text=Shrimp, 2 lb');
   assert.equal(await page.evaluate(() => window.__frostbite.ledger.docs('items').find(i => i.name === 'Shrimp, 2 lb').cat), 'shrimp');
+  // put in today reads that way (not "today in" or "today ago"); older things say how long they've been in
+  assert.match(await page.locator('.row', { hasText: 'Shrimp, 2 lb' }).locator('.s').textContent(), /^frozen today · /);
+  assert.match(await page.locator('.row', { hasText: 'Chicken thighs' }).locator('.s').textContent(), /^in for 10 mo · /);
+  await page.click('.row >> text=Shrimp, 2 lb');
+  await page.waitForSelector('dialog >> text=1 in Chest freezer · Top basket. Frozen today.');
+  await page.click('dialog >> text=Cancel');
   await page.click('.row >> text=Chicken thighs');
   await page.click('dialog >> text=Took one out');
   await page.waitForSelector('.row >> text=Chicken thighs × 2');

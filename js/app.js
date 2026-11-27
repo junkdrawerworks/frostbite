@@ -1,6 +1,6 @@
 // Frostbite: a sticker on each freezer shelf or bin. Tap it to see what's in there and how long it's been frozen,
 // add what you put in, and take out what you use. The oldest things come up first, here and on the Dispatch slip.
-import { $, h, mount, toast, sheet, confirmSheet, route, go, dayText, ageText, today, buzz } from './kit/ui.js';
+import { $, h, mount, toast, sheet, confirmSheet, route, go, dayText, ageText, agoText, daysSince, today, buzz } from './kit/ui.js';
 import { Ledger, watchConnectLinks, refusal } from './kit/ledger.js';
 import { tagUrl, uniqueSlug, newId } from './kit/tags.js';
 import { nfcPanel } from './kit/panel.js';
@@ -17,13 +17,16 @@ const items = () => ledger.docs('items');
 const zone = id => ledger.doc('zones', id);
 const inZone = id => items().filter(i => i.zone === id).sort((a, b) => status(b).frac - status(a).frac);
 const CHIP = { ok: ['ok', ''], soon: ['warn', 'use soon'], past: ['bad', 'past best'] };
+// How long it's been in, for a row ('frozen today', 'in for 3 days'), and when it went in, for a sentence.
+const inFor = day => { const d = daysSince(day); return d == null ? '' : d < 1 ? 'frozen today' : `in for ${ageText(day)}`; };
+const frozenOn = day => { const d = daysSince(day); return d == null ? 'No freezing date.' : d <= 1 ? `Frozen ${agoText(day)}.` : `Frozen ${dayText(day)}, ${agoText(day)}.`; };
 const placeOf = z => { const zz = zone(z); const f = zz && ledger.doc('freezers', zz.freezer); return [f?.name, zz?.name].filter(Boolean).join(' · '); };
 
 function itemRow(it, showPlace = false) {
   const s = status(it);
   return h('li', {}, h('button', { type: 'button', class: 'row', onclick: () => itemSheet(it) },
     h('span', { class: 'main' }, h('span', { class: 't' }, it.name + (it.qty > 1 ? ` × ${it.qty}` : '')),
-      h('span', { class: 's' }, [showPlace ? placeOf(it.zone) : null, `${ageText(it.added)} in`, (CATS[it.cat] || CATS.other)[0]].filter(Boolean).join(' · '))),
+      h('span', { class: 's' }, [showPlace ? placeOf(it.zone) : null, inFor(it.added), (CATS[it.cat] || CATS.other)[0]].filter(Boolean).join(' · '))),
     s.state !== 'ok' ? h('span', { class: 'chip ' + CHIP[s.state][0] }, CHIP[s.state][1]) : h('span', { class: 'meta' }, s.left > 0 ? `${s.left} mo left` : '')));
 }
 
@@ -75,7 +78,7 @@ async function addItem(z) {
 async function itemSheet(it) {
   const s = status(it);
   const v = await sheet({ title: it.name, ok: it.qty > 1 ? 'Took one out' : 'Used it up', danger: 'Edit',
-    body: h('div', {}, h('p', {}, `${it.qty || 1} in ${placeOf(it.zone)}. Frozen ${dayText(it.added)}, ${ageText(it.added)} ago.`),
+    body: h('div', {}, h('p', {}, `${it.qty || 1} in ${placeOf(it.zone)}. ${frozenOn(it.added)}`),
       h('p', { class: 'muted' }, `${(CATS[it.cat] || CATS.other)[0]}: best within ${it.keep || (CATS[it.cat] || CATS.other)[2]} months. ${s.state === 'past' ? 'Past its best: eat it soon.' : s.state === 'soon' ? 'Use it soon.' : `${s.left} months to go.`}`),
       it.note ? h('p', {}, it.note) : null) });
   if (!v) return;

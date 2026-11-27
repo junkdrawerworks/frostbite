@@ -51,6 +51,10 @@ export async function appChecks({ page, ctx, base, assert, problems }) {
   await freezerChecks({ page, assert });
   await connectChecks({ page, ctx, base, assert, problems });
   await secondDevice({ ctx, base, assert });
+  // Back from a shelf 40 rows down lands where the list was
+  const { backKeepsPlace } = await import('./kit-checks.mjs');
+  await backKeepsPlace({ browser: ctx.browser(), base, assert, app: 'frostbite', colls: { items: [], freezers: [{ id: 'chest', name: 'Chest freezer' }],
+    zones: Array.from({ length: 50 }, (_, i) => ({ id: `chest-${i + 1}`, name: `Basket ${i + 1}`, freezer: 'chest', order: i + 1 })) } });
   await stickerTaken({ ctx, base, assert });
   await firstSticker({ ctx, base, assert });
 }

@@ -1,6 +1,6 @@
 // Frostbite: a sticker on each freezer shelf or bin. Tap it to see what's in there and how long it's been frozen,
 // add what you put in, and take out what you use. The oldest things come up first, here and on the Dispatch slip.
-import { $, $$, h, mount, toast, sheet, confirmSheet, route, go, dayText, ageText, agoText, daysSince, today, buzz, held, sampleLink } from './kit/ui.js';
+import { $, $$, h, mount, toast, sheet, confirmSheet, route, go, dayText, ageText, agoText, daysSince, today, buzz, held, sampleLink, onRoute } from './kit/ui.js';
 import { Ledger, watchConnectLinks, refusal, refusedLine, STILL_LOADING } from './kit/ledger.js';
 import { tagUrl, uniqueSlug, newId } from './kit/tags.js';
 import { nfcPanel } from './kit/panel.js';
@@ -203,7 +203,7 @@ function render() {
   if (ledger.demo && !$('.sample-out')) st.after(sampleLink());
   document.title = r.view === 'item' && zone(r.id) ? `${zone(r.id).name} · Frostbite` : 'Frostbite';
 }
-window.addEventListener('hashchange', () => { allDue = false; render(); scrollTo(0, 0); });
+onRoute(() => { allDue = false; render(); });
 ledger.on(() => { const st = $('#sync'); if (st) { st.className = 'sync ' + ledger.state; st.textContent = ledger.statusText(); } });
 render();
 ledger.keepUp(COLLS, render);

@@ -144,6 +144,8 @@ async function editZone(z, freezerId = z?.freezer, presetId = null) {
     return;
   }
   if (!z && !ledger.synced('zones')) { toast(STILL_LOADING, 'bad'); return; }
+  // another device made this sticker's shelf while the sheet was open (the list came in meanwhile): keep theirs
+  if (!z && presetId && zone(presetId)) { toast(`There's already a shelf here: ${zone(presetId).name}.`, 'bad'); go('#' + presetId); render(); return; }
   const id = z?.id || presetId || uniqueSlug(`${freezers().find(f => f.id === v.freezer)?.name || ''} ${v.name}`, new Set(zones().map(x => x.id)));
   ledger.put('zones', { ...(z || {}), id, name: v.name, freezer: v.freezer, order: Number(v.order) || 99 });
   go('#' + id); render();
@@ -161,7 +163,7 @@ function render() {
   if (r.view === 'item') {
     const z = zone(r.id), wait = ledger.notReady('freezers', 'zones'), badId = refusal({ id: r.id });
     body = z ? renderZone(z) : [h('p', { class: 'crumb' }, h('a', { href: '#' }, '‹ All freezers')), h('p', { class: 'empty' }, wait || (badId ? `"${r.id}" can't be a shelf's id: letters, digits and dashes only.` : 'This sticker isn\'t a shelf yet.')),
-      !wait && !badId ? h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn', onclick: fresh(() => editZone(null, null, r.id)) }, 'Make it a shelf')) : null];
+      !wait && !badId ? h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn', onclick: fresh(() => zone(r.id) ? render() : editZone(null, null, r.id)) }, 'Make it a shelf')) : null];
   } else body = renderHome();
   mount(app, body);
   const st = $('#sync'); st.className = 'sync ' + ledger.state; st.textContent = ledger.statusText();

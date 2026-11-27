@@ -40,6 +40,53 @@ export async function appChecks({ page, ctx, base, assert, problems }) {
   assert.equal(await page.evaluate(() => !!window.__frostbite.ledger.doc('zones', 'new-bin')), true);
   await connectChecks({ page, ctx, base, assert, problems });
   await secondDevice({ ctx, base, assert });
+  await stickerTaken({ ctx, base, assert });
+}
+
+// A phone whose copy of the lists is from earlier, before the laptop made the shelf for sticker chest-top: Make it a
+// shelf keeps the laptop's shelf, whether the list comes in while it catches up (1 s a list) or while the sheet is open.
+async function stickerTaken({ ctx, base, assert }) {
+  const { DemoLedger } = await import(new URL('../js/kit/ledger.js', import.meta.url));
+  const top = { id: 'chest-top', name: 'Top basket', freezer: 'chest', order: 1 };
+  for (const when of ['catching up', 'sheet open']) {
+    const google = new DemoLedger({ 'frostbite.freezers': [{ id: 'chest', name: 'Chest freezer' }] });
+    if (when === 'catching up') google.write('frostbite.zones', top);
+    const phone = await ctx.browser().newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, serviceWorkers: 'block' });
+    const errors = [];
+    phone.on('page', p => p.on('pageerror', e => errors.push(e.message)));
+    try {
+      await phone.route('https://script.google.com/**', async route => {
+        const body = JSON.parse(route.request().postData() || '{}');
+        if (body.op === 'list') await new Promise(r => setTimeout(r, 1000));
+        return route.fulfill({ contentType: 'application/json', body: JSON.stringify(google.handle(body)) });
+      });
+      await phone.addInitScript(() => { try { if (!localStorage.getItem('frostbite.ledger')) {
+        localStorage.setItem('frostbite.ledger', JSON.stringify({ url: 'https://script.google.com/macros/s/AKfyTEST/exec', key: 'k'.repeat(40) }));
+        localStorage.setItem('frostbite.m.freezers', JSON.stringify({ docs: { chest: { id: 'chest', name: 'Chest freezer', _updated: 1 } }, since: 0, listed: true }));
+        for (const c of ['zones', 'items']) localStorage.setItem('frostbite.m.' + c, JSON.stringify({ docs: {}, since: 0, listed: true }));
+      } } catch {} });
+      const p = await phone.newPage();
+      await p.goto(base + '#chest-top');
+      if (when === 'sheet open') {   // the page has heard from the ledger; then the laptop makes the shelf
+        await p.waitForFunction(() => window.__frostbite.ledger.listedAt > 0, null, { timeout: 15000 });
+        google.write('frostbite.zones', top);
+      }
+      await p.click('text=Make it a shelf');
+      await p.waitForSelector('dialog[open], .tape', { timeout: 15000 });
+      if (when === 'sheet open') await p.evaluate(() => window.__frostbite.ledger.sync(['freezers', 'zones', 'items']));
+      if (await p.locator('dialog[open]').count()) {
+        await p.fill('#f-name', 'Typed');
+        await p.click('dialog[open] >> button[type=submit]');
+        if (when === 'sheet open') await p.waitForSelector(".toast.show >> text=There's already a shelf here: Top basket.");
+      }
+      await p.waitForSelector('.tape');
+      await p.waitForFunction(() => window.__frostbite.ledger.pending === 0);
+      const { _updated, ...now } = google.store['frostbite.zones']['chest-top'];
+      assert.deepEqual(now, top, `${when}: Make it a shelf replaced the laptop's shelf`);
+      assert.equal(await p.locator('.tape').textContent(), 'Top basket');
+      assert.deepEqual(errors, [], 'errors on the phone');
+    } finally { await phone.close(); }
+  }
 }
 
 // On a shelf (the sample's, on 26 Nov 2026): a Frozen on day a year ahead, or a year typed as 26 (Chrome on a laptop

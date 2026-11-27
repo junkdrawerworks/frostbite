@@ -1,6 +1,6 @@
 // Frostbite: a sticker on each freezer shelf or bin. Tap it to see what's in there and how long it's been frozen,
 // add what you put in, and take out what you use. The oldest things come up first, here and on the Dispatch slip.
-import { $, h, mount, toast, sheet, confirmSheet, route, go, dayText, ageText, agoText, daysSince, today, buzz, held } from './kit/ui.js';
+import { $, h, mount, toast, sheet, confirmSheet, route, go, dayText, ageText, agoText, daysSince, today, buzz, held, sampleLink } from './kit/ui.js';
 import { Ledger, watchConnectLinks, refusal, STILL_LOADING } from './kit/ledger.js';
 import { tagUrl, uniqueSlug, newId } from './kit/tags.js';
 import { nfcPanel } from './kit/panel.js';
@@ -60,7 +60,7 @@ function renderZone(z) {
     list.length ? h('ul', { class: 'list' }, list.map(i => itemRow(i))) : h('p', { class: 'empty' }, 'Empty.'),
     h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn ghost', onclick: () => editZone(z) }, 'Rename or move')),
     nfcPanel(tagUrl('f', z.id), { note: 'Inside the freezer on a plastic bin or shelf front, stuck on at room temperature and pressed hard. On the metal outside, use an anti-metal tag.',
-      tagged: z.tagged, onWritten: () => { ledger.put('zones', { ...(zone(z.id) || z), tagged: today() }); render(); } }),
+      sample: !!ledger.demo, tagged: z.tagged, onWritten: () => { ledger.put('zones', { ...(zone(z.id) || z), tagged: today() }); render(); } }),
   ];
 }
 
@@ -152,6 +152,7 @@ function render() {
   } else body = renderHome();
   mount(app, body);
   const st = $('#sync'); st.className = 'sync ' + ledger.state; st.textContent = ledger.statusText();
+  if (ledger.demo && !$('.sample-out')) st.after(sampleLink());
   document.title = r.view === 'item' && zone(r.id) ? `${zone(r.id).name} · Frostbite` : 'Frostbite';
 }
 window.addEventListener('hashchange', () => { render(); scrollTo(0, 0); });

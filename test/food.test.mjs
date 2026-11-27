@@ -89,7 +89,10 @@ test('guesses the kind of 293 freezer names, none longer than the chart', () => 
   for (const [name, cat] of [['Chicken tikka masala', 'leftovers'], ['Butter chicken', 'leftovers'], ['Rotisserie chicken', 'leftovers'], ['Chicken nuggets', 'nuggets'],
     ['Chicken pot pie', 'casserole'], ['14 lb turkey', 'whole'], ['Chopped spinach', 'other'], ['Pork dumplings', 'other'], ['Roasted vegetables', 'other'],
     ['Beef tamales', 'other'], ['Hamburger buns', 'other'], ['Ground coffee', 'other'], ['Veggie burgers', 'other'], ['Uncooked meatballs', 'ground'], ['Stew meat', 'steak'],
-    ['Shepherd\u2019s pie', 'casserole'], ['Turkey (14 lb)', 'whole'], ['Jam\u00f3n serrano', 'prosciutto'], ['Cooked rice', 'other']]) assert.equal(guessCat(name), cat, name);
+    ['Shepherd\u2019s pie', 'casserole'], ['Turkey (14 lb)', 'whole'], ['Jam\u00f3n serrano', 'prosciutto'], ['Cooked rice', 'other'],
+    // a processed meat marked cooked has its own, shorter chart row, not cooked meat's
+    ['Fully cooked sausage links', 'sausage'], ['Precooked bacon', 'bacon'], ['Cooked ham', 'ham'], ['Leftover ham', 'ham'], ['Fully cooked chicken nuggets', 'nuggets']])
+    assert.equal(guessCat(name), cat, name);
 });
 test('guesses the kind from the name', () => {
   assert.equal(guessCat('Chicken thighs'), 'pieces');

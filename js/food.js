@@ -39,8 +39,10 @@ export const SHORT = {
 
 // The kind from the name, for 'Guess from the name': ordered rules on whole words, first match wins. Dishes first ("turkey
 // chili" is a soup, "chicken pot pie" a casserole, "rotisserie chicken" cooked meat), then fish, then what isn't meat
-// at all ("hamburger buns", "pork dumplings", "chopped spinach", "ground coffee"), then cooked or left over, then the
-// meats, a whole bird before its pieces. test/food.test.mjs holds 293 freezer names, each with its chart row.
+// at all ("hamburger buns", "pork dumplings", "chopped spinach", "ground coffee"), then nuggets, prosciutto, sausage,
+// bacon and ham (the chart's own rows for them cover their cooked kinds: "fully cooked sausage" is sausage, 1 to 2
+// months, not cooked meat's 6), then cooked or left over, then the other meats, a whole bird before its pieces.
+// test/food.test.mjs holds 293 freezer names, each with its chart row.
 const W = words => new RegExp(`\\b(?:${words})\\b`);
 const MEATY = W("beef|pork|lamb|veal|venison|bison|elk|goat|chicken|turkey|duck|sausages?|bacon|hams?|steaks?|chops?|ribs?|brisket|roast|hot ?dogs?|corn dogs?|franks?|meats?|meatballs?|(ham|cheese)?burgers?|chuck|sirloin|kielbasa|chorizo|pepperoni");
 const COOKED_MEAT = 'chicken|turkey|pork|beef|brisket|duck|lamb|ribs|steaks?|meat';
@@ -62,12 +64,12 @@ const GUESS = [
   [W("breads?|buns?|rolls?|dough|crusts?|pastry|pastries|tortillas?|wraps?|naan|pitas?|bagels?|croissants?|muffins?|waffles?|pancakes?|biscuits?|cakes?|cupcakes?|cookies?|brownies?|scones?|dumplings?|potstickers?|gyoza|wontons?|pierogi(es|s)?|ravioli|tortellini|gnocchi|tamales?|empanadas?|samosas?|burritos?|coffee|espresso|flour|flax(seed)?|nuts?|walnuts|almonds?|pecans|cashews|veggie|vegan|vegetarian|plant based|meatless|tofu|tempeh|seitan|ice cream|ice pops?|popsicles?|ice packs?|ice|dog food|cat food|pet food"), 'other'],
   // vegetables, fruit, rice, dairy: not meat unless a meat is named too
   [n => !MEATY.test(n) && W('rice|vegetables?|veg|beans?|peas|corn|spinach|kale|broccoli|cauliflower|carrots?|onions?|peppers?|potato(es)?|fries|tots|hash browns?|squash|zucchini|mushrooms?|okra|edamame|herbs|basil|ginger|garlic|fruit|berries|blueberries|strawberries|raspberries|blackberries|cherries|mango|pineapple|bananas?|peaches|apples?|juice|yogurt|sorbet|gelato|butter|cheese|milk|cream|whipped|eggs?|egg whites').test(n), 'other'],
-  [W('leftovers?|cooked|precooked|fully cooked'), 'leftovers'],   // "uncooked" isn't "cooked"
   [/\bnuggets?\b|\bpopcorn chicken\b|\b(chicken|turkey) (tenders|strips|fingers|fries|bites)\b|\bchicken (patties|patty)\b|\bbreaded (chicken|turkey)\b|\b(chicken|country) fried steak\b/, 'nuggets'],
   [W('prosciutto|parma ham|serrano|jamon|country ham'), 'prosciutto'],
   [W('sausages?|brats?|bratwursts?|wursts?|kielbasa|chorizo|hot ?dogs?|corn dogs?|franks?|frankfurters?|wieners?|salami|pepperoni|andouille|bologna|baloney|mortadella|lunch ?meats?|luncheon meats?|deli|cold cuts|links'), 'sausage'],
   [W('bacon|pancetta'), 'bacon'],
   [W('hams?'), 'ham'],
+  [W('leftovers?|cooked|precooked|fully cooked'), 'leftovers'],   // "uncooked" isn't "cooked"
   [n => W('ground|minced?').test(n) && MEATY.test(n) || W('(ham|cheese)?burgers?|meatballs?|mince|kofta').test(n), 'ground'],
   [n => !PIECE.test(n) && /\bwhole (chicken|turkey|hen|bird)s?\b|\b(chicken|turkey) whole\b|^turkeys?$|\b[0-9]+(\.[0-9]+)? ?(lb|lbs|pounds?|kg) (whole )?turkey\b|\bturkey [0-9]+(\.[0-9]+)? ?(lb|lbs|pounds?|kg)\b|\b(thanksgiving|christmas|holiday|butterball|jennie o) turkey\b|\bcornish (game )?hens?\b|\broasters?( chickens?)?\b|\broasting chickens?\b|\bfryer chickens?\b|\bspatchcock(ed)? (chicken|turkey)\b/.test(n), 'whole'],
   [W('chickens?|turkeys?|duck|goose|quail|pheasant|hens?|poultry'), 'pieces'],

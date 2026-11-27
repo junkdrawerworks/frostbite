@@ -11,9 +11,11 @@ up after about 25 seconds. A thing with no freezing date, or one it can't read, 
 The months are FoodSafety.gov's freezer times for quality (food kept at 0 F stays safe)."""
 import datetime, json, socket, sys, textwrap, threading, time, urllib.error, urllib.request
 
-CATS = {'ground': (3, 4), 'steak': (4, 12), 'bacon': (1, 1), 'sausage': (1, 2), 'ham': (1, 2), 'whole': (12, 12), 'pieces': (9, 9),
-        'fattyfish': (2, 3), 'leanfish': (6, 8), 'shrimp': (6, 18), 'shellfish': (3, 4), 'soup': (2, 3), 'leftovers': (2, 6),
-        'pizza': (1, 2), 'casserole': (2, 3), 'other': (6, 12)}   # keep in step with js/food.js
+# (first month to use it soon, month it's past its best) per kind: js/food.js's CATS, which names each chart row
+CATS = {'ground': (3, 4), 'steak': (4, 12), 'bacon': (1, 1), 'sausage': (1, 2), 'ham': (1, 2), 'prosciutto': (1, 1),
+        'whole': (12, 12), 'pieces': (9, 9), 'nuggets': (1, 3), 'fattyfish': (2, 3), 'leanfish': (6, 8), 'leanfish2': (4, 8),
+        'shrimp': (6, 18), 'shellfish': (3, 4), 'crab': (2, 4), 'soup': (2, 3), 'leftovers': (2, 6), 'pizza': (1, 2),
+        'casserole': (2, 3), 'pie': (1, 2), 'other': (6, 12)}
 DEADLINE = 25   # seconds for the whole read, so a slow ledger can't hold up the slip
 
 def ledger(url, key, coll, timeout=20):

@@ -4,3 +4,7 @@
 .crumb { margin: 0 0 8px; font-size: 15px; } .crumb a { color: var(--ink2); text-decoration: none; }
 .small { font-size: 14px; }
 .due .more { margin: -6px 0 14px; } .due .more .linkish { min-height: 44px; padding: 0 2px; }
+/* a freezer's heading opens its sheet (rename, delete) */
+h2 .fz { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; margin: -8px 0; padding: 0; background: none; border: 0; text-align: left; text-transform: inherit; letter-spacing: inherit; line-height: inherit; }
+h2 .fz .t { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+h2 .fz .edit { flex: none; font: 600 15px/1 var(--body); letter-spacing: 0; text-transform: none; color: var(--ink2); text-decoration: underline; }

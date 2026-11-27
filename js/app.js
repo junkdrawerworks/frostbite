@@ -52,7 +52,7 @@ function renderHome() {
   return [
     due.length ? h('section', { class: 'due' }, h('h2', {}, 'Eat these first'), h('ul', { class: 'list' }, first.map(x => itemRow(x.i, true))),
       due.length > first.length ? h('p', { class: 'more' }, h('button', { type: 'button', class: 'linkish', onclick: more }, `and ${due.length - first.length} more due`)) : null) : null,
-    freezers().map(f => h('section', {}, h('h2', {}, f.name), f.place ? h('p', { class: 'muted' }, f.place) : null,
+    freezers().map(f => h('section', {}, h('h2', {}, h('button', { type: 'button', class: 'fz', onclick: () => editFreezer(f) }, h('span', { class: 't' }, f.name), ' ', h('span', { class: 'edit' }, 'Edit'))), f.place ? h('p', { class: 'muted' }, f.place) : null,
       h('ul', { class: 'list' }, zones().filter(z => z.freezer === f.id).map(z => {
         const n = inZone(z.id).reduce((t, i) => t + (i.qty || 1), 0);
         return h('li', {}, h('a', { class: 'row', href: '#' + z.id }, h('span', { class: 'main' }, h('span', { class: 't' }, z.name), h('span', { class: 's' }, n ? `${n} thing${n > 1 ? 's' : ''}` : 'empty')), h('span', { class: 'meta' }, '›')));
@@ -132,15 +132,28 @@ async function editItem(it) {
   render();
 }
 
-async function editFreezer(f) {
-  const v = await sheet({ title: f ? f.name : 'New freezer', fields: [
+// A freezer: rename it, or delete it once its shelves are empty (they go with it). Resolves to the freezer saved, or null.
+async function editFreezer(f, note = null) {
+  const v = await sheet({ title: f ? f.name : 'New freezer', danger: f ? 'Delete' : null, body: note ? h('p', { class: 'muted' }, note) : null, fields: [
     { name: 'name', label: 'Name', value: f?.name, required: true, placeholder: 'Garage chest freezer' },
     { name: 'place', label: 'Where', value: f?.place } ] });
-  if (!v || v.__danger || !v.name) return;
-  if (!f && !ledger.synced('freezers')) { toast(STILL_LOADING, 'bad'); return; }
+  if (!v) return null;
+  if (v.__danger) {
+    const shelves = zones().filter(z => z.freezer === f.id), n = shelves.length;
+    if (shelves.some(z => inZone(z.id).length)) { toast('Move or use up what\'s in its shelves first.', 'bad'); return null; }
+    if (await confirmSheet(`Delete ${f.name}?`, !n ? 'It has no shelves.' : n === 1 ? 'Its shelf goes with it, and its sticker will open "not found".' : `Its ${n} shelves go with it, and their stickers will open "not found".`, 'Delete')) {
+      for (const z of shelves) ledger.del('zones', z.id);
+      ledger.del('freezers', f.id);
+      render();
+    }
+    return null;
+  }
+  if (!v.name) return null;
+  if (!f && !ledger.synced('freezers')) { toast(STILL_LOADING, 'bad'); return null; }
   const id = f?.id || uniqueSlug(v.name, new Set(freezers().map(x => x.id)));
-  ledger.put('freezers', { ...(f || {}), id, ...v });
+  const saved = ledger.put('freezers', { ...(f || {}), id, ...v });
   render();
+  return saved;
 }
 
 async function editZone(z, freezerId = z?.freezer, presetId = null) {

@@ -48,6 +48,7 @@ export async function appChecks({ page, ctx, base, assert, problems }) {
   await page.waitForSelector('.tape >> text=Ice cream bin');
   assert.equal(await page.evaluate(() => !!window.__frostbite.ledger.doc('zones', 'new-bin')), true);
   await moreDue({ page, assert });
+  await freezerChecks({ page, assert });
   await connectChecks({ page, ctx, base, assert, problems });
   await secondDevice({ ctx, base, assert });
   await stickerTaken({ ctx, base, assert });
@@ -158,6 +159,32 @@ async function moreDue({ page, assert }) {
   await page.waitForSelector('dialog >> text=Bacon: best within 1 month. 1 month to go.');
   await page.click('dialog >> text=Cancel');
   await page.evaluate(() => { const { ledger, render } = window.__frostbite; for (const i of ledger.docs('items')) if (/^old|^bacon$/.test(i.id)) ledger.del('items', i.id); render(); });
+}
+
+// A freezer's heading opens its sheet: Rename keeps its shelves under it; Delete waits until its shelves are empty, then
+// takes them with it.
+async function freezerChecks({ page, assert }) {
+  await page.evaluate(() => { location.hash = ''; });
+  await page.click('h2 .fz >> text=Chest freezer');
+  await page.waitForSelector('dialog h2 >> text=Chest freezer');
+  await page.fill('#f-name', 'Garage chest freezer');
+  await page.click('dialog[open] >> button[type=submit]');
+  await page.waitForSelector('h2 .fz >> text=Garage chest freezer');
+  assert.equal(await page.locator('section', { has: page.locator('h2 .fz', { hasText: 'Garage chest freezer' }) }).locator('a.row').count(), 3, 'its shelves moved with it');
+  assert.match(await page.locator('.due .row', { hasText: 'Chicken thighs' }).locator('.s').textContent(), /^Garage chest freezer · Top basket/);
+  // shelves with food in them: not yet
+  await page.click('h2 .fz >> text=Garage chest freezer');
+  await page.click('dialog[open] >> text=Delete');
+  await page.waitForSelector(".toast.show >> text=Move or use up what's in its shelves first.");
+  assert.equal(await page.locator('h2 .fz', { hasText: 'Garage chest freezer' }).count(), 1);
+  // a freezer typed wrong, with an empty shelf: both go
+  await page.evaluate(() => { const { ledger, render } = window.__frostbite; ledger.put('freezers', { id: 'typo', name: 'Garage chset freezer' }); ledger.put('zones', { id: 'typo-top', name: 'Top', freezer: 'typo', order: 9 }); render(); });
+  await page.click('h2 .fz >> text=Garage chset freezer');
+  await page.click('dialog[open] >> text=Delete');
+  await page.waitForSelector('dialog[open] >> text=Its shelf goes with it, and its sticker will open "not found".');
+  await page.click('dialog[open] >> button[type=submit]');
+  await page.waitForFunction(() => !document.querySelector('h2 .fz')?.textContent.includes('chset') && ![...document.querySelectorAll('h2 .fz')].some(b => b.textContent.includes('chset')));
+  assert.deepEqual(await page.evaluate(() => [window.__frostbite.ledger.doc('freezers', 'typo'), window.__frostbite.ledger.doc('zones', 'typo-top')]), [null, null]);
 }
 
 // The laptop, connected while Google takes 3 s to answer its first list (a cold start), with the phone's freezer on the

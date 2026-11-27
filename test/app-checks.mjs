@@ -19,6 +19,10 @@ export async function appChecks({ page, ctx, base, assert, problems }) {
   assert.match(await page.locator('.row', { hasText: 'Chicken thighs' }).locator('.s').textContent(), /^in for 10 mo · /);
   await page.click('.row >> text=Shrimp, 2 lb');
   await page.waitForSelector('dialog >> text=1 in Chest freezer · Top basket. Frozen today.');
+  // Edit sits beside Used it up as a plain button, not a red one (it changes nothing by itself)
+  assert.equal(await page.locator('dialog button', { hasText: 'Edit' }).getAttribute('class'), 'btn ghost');
+  await page.click('dialog >> text=Edit');
+  await page.waitForSelector('dialog h2 >> text=Edit Shrimp, 2 lb');
   await page.click('dialog >> text=Cancel');
   await page.click('.row >> text=Chicken thighs');
   await page.click('dialog >> text=Took one out');

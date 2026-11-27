@@ -77,12 +77,12 @@ async function addItem(z) {
 
 async function itemSheet(it) {
   const s = status(it);
-  const v = await sheet({ title: it.name, ok: it.qty > 1 ? 'Took one out' : 'Used it up', danger: 'Edit',
+  const v = await sheet({ title: it.name, ok: it.qty > 1 ? 'Took one out' : 'Used it up', other: 'Edit',
     body: h('div', {}, h('p', {}, `${it.qty || 1} in ${placeOf(it.zone)}. ${frozenOn(it.added)}`),
       h('p', { class: 'muted' }, `${(CATS[it.cat] || CATS.other)[0]}: best within ${it.keep || (CATS[it.cat] || CATS.other)[2]} months. ${s.state === 'past' ? 'Past its best: eat it soon.' : s.state === 'soon' ? 'Use it soon.' : `${s.left} months to go.`}`),
       it.note ? h('p', {}, it.note) : null) });
   if (!v) return;
-  if (v.__danger) return editItem(it);
+  if (v.__other) return editItem(it);
   if ((it.qty || 1) > 1) ledger.put('items', { ...it, qty: it.qty - 1 }); else ledger.del('items', it.id);
   buzz(40); toast(it.qty > 1 ? `${it.qty - 1} left.` : 'Gone.'); render();
 }

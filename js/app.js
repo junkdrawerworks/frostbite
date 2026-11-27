@@ -1,7 +1,7 @@
 // Frostbite: a sticker on each freezer shelf or bin. Tap it to see what's in there and how long it's been frozen,
 // add what you put in, and take out what you use. The oldest things come up first, here and on the Dispatch slip.
 import { $, h, mount, toast, sheet, confirmSheet, route, go, dayText, ageText, today, buzz } from './kit/ui.js';
-import { Ledger, takeConnectLink } from './kit/ledger.js';
+import { Ledger, takeConnectLink, refusal } from './kit/ledger.js';
 import { tagUrl, uniqueSlug, newId } from './kit/tags.js';
 import { nfcPanel } from './kit/panel.js';
 import { CATS, guessCat, status, useFirst } from './food.js';
@@ -136,9 +136,9 @@ function render() {
   }
   let body;
   if (r.view === 'item') {
-    const z = zone(r.id), wait = ledger.notReady('zones');
-    body = z ? renderZone(z) : [h('p', { class: 'crumb' }, h('a', { href: '#' }, '‹ All freezers')), h('p', { class: 'empty' }, wait || 'This sticker isn\'t a shelf yet.'),
-      !wait ? h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn', onclick: () => editZone(null, null, r.id) }, 'Make it a shelf')) : null];
+    const z = zone(r.id), wait = ledger.notReady('zones'), badId = refusal({ id: r.id });
+    body = z ? renderZone(z) : [h('p', { class: 'crumb' }, h('a', { href: '#' }, '‹ All freezers')), h('p', { class: 'empty' }, wait || (badId ? `"${r.id}" can't be a shelf's id: letters, digits and dashes only.` : 'This sticker isn\'t a shelf yet.')),
+      !wait && !badId ? h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn', onclick: () => editZone(null, null, r.id) }, 'Make it a shelf')) : null];
   } else body = renderHome();
   mount(app, body);
   const st = $('#sync'); st.className = 'sync ' + ledger.state; st.textContent = ledger.statusText();

@@ -129,7 +129,7 @@ async function editItem(it) {
   dayField();
   const v = await open;
   if (!v) return;
-  if (v.__danger) { if (await confirmSheet(`Delete ${it.name}?`, 'For something thrown out or entered by mistake.', 'Delete')) ledger.del('items', it.id); render(); return; }
+  if (v.__danger) { if (await confirmSheet(`Delete ${it.name}?`, 'For something thrown out or entered by mistake.', 'Delete', { danger: true })) ledger.del('items', it.id); render(); return; }
   ledger.put('items', made(v));
   render();
 }
@@ -146,7 +146,7 @@ async function editFreezer(f, note = null) {
   if (v.__danger) {
     const shelves = zones().filter(z => z.freezer === f.id), n = shelves.length;
     if (shelves.some(z => inZone(z.id).length)) { toast('Move or use up what\'s in its shelves first.', 'bad'); return null; }
-    if (await confirmSheet(`Delete ${f.name}?`, !n ? 'It has no shelves.' : n === 1 ? 'Its shelf goes with it, and its sticker will open "not found".' : `Its ${n} shelves go with it, and their stickers will open "not found".`, 'Delete')) {
+    if (await confirmSheet(`Delete ${f.name}?`, !n ? 'It has no shelves.' : n === 1 ? 'Its shelf goes with it, and its sticker will open "not found".' : `Its ${n} shelves go with it, and their stickers will open "not found".`, 'Delete', { danger: true })) {
       for (const z of shelves) ledger.del('zones', z.id);
       ledger.del('freezers', f.id);
       render();
@@ -175,7 +175,7 @@ async function editZone(z, freezerId = z?.freezer, presetId = null) {
   if (!v) return;
   if (v.__danger) {
     if (inZone(z.id).length) { toast('Move or use up what\'s in it first.', 'bad'); return; }
-    if (await confirmSheet(`Delete ${z.name}?`, 'Its sticker will open "not found".', 'Delete')) { ledger.del('zones', z.id); go('#'); }
+    if (await confirmSheet(`Delete ${z.name}?`, 'Its sticker will open "not found".', 'Delete', { danger: true })) { ledger.del('zones', z.id); go('#'); }
     return;
   }
   // another device made this sticker's shelf while the sheet was open (the list came in meanwhile): keep theirs

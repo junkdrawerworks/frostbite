@@ -4,7 +4,7 @@ import { $, $$, h, mount, toast, sheet, confirmSheet, route, go, dayText, ageTex
 import { Ledger, watchConnectLinks, refusal, STILL_LOADING } from './kit/ledger.js';
 import { tagUrl, uniqueSlug, newId } from './kit/tags.js';
 import { nfcPanel } from './kit/panel.js';
-import { CATS, guessCat, status, useFirst, byTime } from './food.js';
+import { CATS, SHORT, guessCat, status, useFirst, byTime } from './food.js';
 import { SAMPLE } from './sample.js';
 
 const demo = new URLSearchParams(location.search).has('demo');
@@ -16,6 +16,7 @@ const zones = () => ledger.docs('zones').sort((a, b) => (a.order ?? 99) - (b.ord
 const items = () => ledger.docs('items');
 const zone = id => ledger.doc('zones', id);
 const inZone = id => items().filter(i => i.zone === id).map(i => ({ i, s: status(i) })).sort(byTime).map(x => x.i);
+const months = n => n == 1 ? '1 month' : `${n} months`;
 const CHIP = { ok: ['ok', ''], soon: ['warn', 'use soon'], past: ['bad', 'past best'] };
 // How long it's been in, for a row ('frozen today', 'in for 3 days'), and when it went in, for a sentence.
 const inFor = day => { const d = daysSince(day); return d == null ? '' : d < 1 ? 'frozen today' : `in for ${ageText(day)}`; };
@@ -84,10 +85,17 @@ async function addItem(z) {
     { name: 'note', label: 'Note', placeholder: 'Marinated; 2 lb' },
   ] });
   dayField();
+  // the guess shows under Kind as the name is typed, while Kind is left on Guess from the name
+  const dlg = $$('dialog.sheet').at(-1), name = dlg.querySelector('[name=name]'), kind = dlg.querySelector('[name=cat]');
+  const guess = h('small', { class: 'guess', 'aria-live': 'polite', hidden: true });
+  kind.after(guess);
+  const showGuess = () => { const k = guessCat(name.value), on = !kind.value && !!name.value.trim(); guess.hidden = !on; guess.textContent = on ? `Guess: ${CATS[k][0]}, ${CATS[k][2]} mo` : ''; };
+  name.addEventListener('input', showGuess); kind.addEventListener('change', showGuess);
   const v = await open;
   if (!v || v.__danger || !v.name) return;
-  ledger.put('items', { id: newId(6), name: v.name, zone: z.id, qty: Math.max(1, parseInt(v.qty, 10) || 1), added: v.added || today(), cat: v.cat || guessCat(v.name), note: v.note });
-  buzz(50); toast(`${v.name} added.`); render();
+  const cat = v.cat || guessCat(v.name);
+  ledger.put('items', { id: newId(6), name: v.name, zone: z.id, qty: Math.max(1, parseInt(v.qty, 10) || 1), added: v.added || today(), cat, note: v.note });
+  buzz(50); toast(`${v.name} added: ${SHORT[cat]}, best within ${months(CATS[cat][2])}.`); render();
 }
 
 async function itemSheet(it) {

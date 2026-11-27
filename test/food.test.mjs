@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { guessCat, status, useFirst, byTime, CATS } from '../js/food.js';
+import { guessCat, status, useFirst, byTime, CATS, SHORT } from '../js/food.js';
 const now = new Date(2026, 10, 26);
 // Each kind's months against FoodSafety.gov's Cold Food Storage Chart, freezer column (last reviewed Sep 19, 2023):
 // [the chart's row, its months]. The last number of each kind is the chart's (or its upper end).
@@ -26,6 +26,70 @@ test("every kind has the chart's months", () => {
   assert.match(CATS.fattyfish[0], /catfish.*mullet/);
   assert.match(CATS.leanfish2[0], /pollock, perch, rockfish, sea trout/);
   assert.equal(CATS.shellfish[0], 'Scallops, clams, mussels, oysters');
+  assert.deepEqual(Object.keys(SHORT), Object.keys(CATS), 'each kind has its few words for the toast');
+});
+// 293 names people put in a freezer, each with the FoodSafety.gov chart row it belongs to (freezer column, last reviewed
+// Sep 19, 2023) and the kinds that are right for it; names not on the chart are 'other'. Every guess is right, and none
+// keeps longer than the chart says. [name, right kinds, chart row, chart months [lo, hi] or null]
+const G = (names, ok, row, m) => names.map(n => [n, ok, row, m]);
+const N = [
+  ...G(['Ground beef', 'Ground turkey', 'Ground chicken', 'Ground pork', 'Ground lamb', 'Ground bison', 'Hamburger patties', 'Turkey burgers',
+    'Lean ground beef 93/7', 'Beef mince', 'Ground veal', 'Smash burger patties', 'Meatballs, raw', 'Uncooked meatballs'], ['ground'], 'Hamburger, ground meats and ground poultry', [3, 4]),
+  ...G(['Ribeye steaks', 'NY strip steaks', 'Sirloin', 'Filet mignon', 'Flank steak', 'Skirt steak', 'Pork chops', 'Lamb chops', 'Pork shoulder',
+    'Pork butt', 'Chuck roast', 'Brisket', 'Beef short ribs', 'Baby back ribs', 'Spare ribs', 'Pork tenderloin', 'Beef tenderloin', 'Leg of lamb',
+    'Rack of lamb', 'Veal cutlets', 'Pork loin', 'Tri-tip', 'Stew meat', 'Beef stew meat', 'Prime rib roast', 'T-bone', 'Porterhouse', 'Pork belly',
+    'Osso buco', 'Venison steaks'], ['steak'], 'Fresh beef, veal, lamb, pork: steaks, chops, roasts', [4, 12]),
+  ...G(['Bacon', 'Thick-cut bacon', 'Turkey bacon'], ['bacon'], 'Bacon', [1, 1]),
+  ...G(['Italian sausage', 'Breakfast sausage links', 'Bratwurst', 'Kielbasa', 'Chorizo', 'Hot dogs', 'Beef franks', 'Andouille', 'Pepperoni',
+    'Salami', 'Deli turkey', 'Bologna', 'Lunch meat', 'Summer sausage', 'Chicken sausage', 'Sausage patties'], ['sausage'], 'Hot dogs / luncheon meat / sausage', [1, 2]),
+  ...G(['Spiral ham', 'Ham steak', 'Sliced ham'], ['ham'], 'Ham, cooked, store-wrapped', [1, 2]),
+  ...G(['Prosciutto', 'Country ham'], ['prosciutto'], 'Prosciutto, Parma or Serrano ham, cut; country ham, cooked', [1, 1]),
+  ...G(['Whole chicken', 'Whole turkey', 'Turkey', '14 lb turkey', 'Butterball turkey', 'Thanksgiving turkey', 'Roaster chicken', 'Cornish hens'], ['whole'], 'Chicken or turkey, whole', [12, 12]),
+  ...G(['Chicken thighs', 'Chicken breasts', 'Boneless skinless chicken breast', 'Chicken wings', 'Drumsticks', 'Chicken tenderloins', 'Turkey breast',
+    'Turkey legs', 'Chicken leg quarters', 'Split chicken breasts', 'Chicken cutlets', 'Turkey wings'], ['pieces'], 'Chicken or turkey, pieces', [9, 9]),
+  ...G(['Salmon fillets', 'Salmon', 'Tuna steaks', 'Ahi tuna', 'Mackerel', 'Catfish fillets', 'Catfish', 'Bluefish', 'Mullet', 'Sardines', 'Herring'],
+    ['fattyfish'], 'Fatty fish (bluefish, catfish, mackerel, mullet, salmon, tuna, etc.)', [2, 3]),
+  ...G(['Cod', 'Cod fillets', 'Tilapia', 'Haddock', 'Flounder', 'Halibut', 'Sole'], ['leanfish'], 'Lean fish (cod, flounder, haddock, halibut, sole, etc.)', [6, 8]),
+  ...G(['Pollock', 'Ocean perch', 'Rockfish', 'Sea trout'], ['leanfish2'], 'Lean fish (pollock, ocean perch, rockfish, sea trout)', [4, 8]),
+  ...G(['Shrimp', 'Jumbo shrimp', 'Raw shrimp', 'Prawns', 'Squid', 'Calamari', 'Crawfish tails', 'Crayfish'], ['shrimp'], 'Shrimp, crayfish / squid', [6, 18]),
+  ...G(['Scallops', 'Sea scallops', 'Bay scallops', 'Clams', 'Mussels', 'Oysters'], ['shellfish'], 'Shucked clams, mussels, oysters, scallops', [3, 4]),
+  ...G(['Crab meat', 'Crab legs', 'Lobster tails', 'King crab legs'], ['crab'], 'Fresh crab meat; fresh lobster', [2, 4]),
+  ...G(['Chicken soup', 'Beef stew', 'Turkey chili', 'Chili', 'Chicken noodle soup', 'Split pea soup', 'Minestrone', 'Clam chowder', 'Corn chowder',
+    'Lentil soup', 'Black bean soup', 'Tortilla soup', 'French onion soup', 'Butternut squash soup', 'Gumbo', 'Pho broth', 'Bone broth',
+    'Chicken stock', 'Beef broth', 'Pozole', 'Goulash', 'Tomato bisque', 'Lobster bisque', 'Wonton soup', 'Chicken and dumplings', 'Leftover chili'],
+    ['soup'], 'Soups and stews, vegetable or meat added', [2, 3]),
+  ...G(['Leftover turkey', 'Rotisserie chicken', 'Shredded chicken', 'Pulled pork', 'Grilled chicken', 'Cooked chicken breast', 'Carnitas', 'Taco meat',
+    'Meatloaf', 'Sloppy joe meat', 'Pot roast leftovers', 'Roast beef', 'Smoked brisket', 'Fried chicken', 'Cooked meatballs', 'Swedish meatballs',
+    'Teriyaki chicken', 'Orange chicken', 'Kung pao chicken', 'Chicken fajitas', 'Beef and broccoli', 'Barbacoa', 'Birria', 'Jerk chicken',
+    'Chicken shawarma', 'Gyro meat', 'Thanksgiving leftovers', 'Cooked ground beef'], ['leftovers'], 'Leftovers: cooked meat or poultry', [2, 6]),
+  ...G(['Chicken tikka masala', 'Butter chicken', 'Chicken curry', 'Beef stroganoff', 'Chicken alfredo', 'Chicken parm', 'Bolognese sauce',
+    'Spaghetti sauce with meat'], ['leftovers', 'soup', 'casserole'], 'Leftovers / soups and stews (a cooked dish)', [2, 6]),
+  ...G(['Chicken nuggets', 'Chicken tenders, breaded', 'Chicken patties', 'Chicken strips', 'Popcorn chicken', 'Dino nuggets'], ['nuggets'], 'Leftovers: chicken nuggets or patties', [1, 3]),
+  ...G(['Frozen pizza', 'Leftover pizza', 'Pizza slices', 'French bread pizza'], ['pizza'], 'Pizza', [1, 2]),
+  ...G(['Lasagna', 'Baked ziti', 'Tuna casserole', 'Green bean casserole', 'Enchiladas', 'Chicken enchiladas', 'Breakfast casserole', 'Quiche',
+    'Egg bake', "Shepherd's pie", 'Chicken pot pie', 'Stuffed shells', 'Manicotti', 'Mac and cheese'], ['casserole', 'leftovers'], 'Casseroles with eggs / quiche, after baking', [2, 3]),
+  ...G(['Pumpkin pie', 'Pecan pie'], ['pie'], 'Pumpkin or pecan pie, after baking', [1, 2]),
+  ...G(['Frozen peas', 'Peas', 'Corn', 'Green beans', 'Broccoli', 'Spinach', 'Chopped spinach', 'Chopped onions', 'Mixed vegetables', 'Edamame',
+    'Roasted red peppers', 'Roasted vegetables', 'Hash browns', 'French fries', 'Tater tots', 'Cauliflower rice', 'Blueberries', 'Strawberries',
+    'Mango chunks', 'Bananas for smoothies', 'Ice cream', 'Popsicles', 'Frozen yogurt', 'Bread', 'Sourdough loaf', 'Bagels', 'Tortillas',
+    'Hamburger buns', 'Hot dog buns', 'Dinner rolls', 'Croissants', 'English muffins', 'Waffles', 'Pancakes', 'Pie crust', 'Puff pastry',
+    'Cookie dough', 'Pizza dough', 'Butter', 'Shredded cheese', 'Parmesan', 'Pesto cubes', 'Pesto', 'Tomato paste', 'Ginger', 'Fresh herbs',
+    'Pierogies', 'Ravioli', 'Tortellini', 'Potstickers', 'Pork dumplings', 'Pork buns', 'Egg rolls', 'Burritos', 'Beef tamales', 'Beef empanadas',
+    'Samosas', 'Naan', 'Coffee beans', 'Ground coffee', 'Ground flaxseed', 'Almond flour', 'Walnuts', 'Banana bread', 'Muffins', 'Brownies',
+    'Birthday cake', 'Veggie burgers', 'Tofu', 'Cooked rice', 'Applesauce', 'Orange juice concentrate', 'Whipped topping', 'Breast milk',
+    'Ice packs', 'Raw dog food', 'Egg whites'], ['other'], '(not on the chart)', null),
+];
+test('guesses the kind of 293 freezer names, none longer than the chart', () => {
+  assert.equal(N.length, 293);
+  const wrong = N.filter(([name, ok]) => !ok.includes(guessCat(name))).map(([name, ok]) => `${name}: ${guessCat(name)}, not ${ok.join(' or ')}`);
+  assert.deepEqual(wrong, []);
+  const longer = N.filter(([name, , , m]) => m && CATS[guessCat(name)][2] > m[1]).map(([name, , row]) => `${name}: ${row}`);
+  assert.deepEqual(longer, []);
+  // what triage found filed wrong
+  for (const [name, cat] of [['Chicken tikka masala', 'leftovers'], ['Butter chicken', 'leftovers'], ['Rotisserie chicken', 'leftovers'], ['Chicken nuggets', 'nuggets'],
+    ['Chicken pot pie', 'casserole'], ['14 lb turkey', 'whole'], ['Chopped spinach', 'other'], ['Pork dumplings', 'other'], ['Roasted vegetables', 'other'],
+    ['Beef tamales', 'other'], ['Hamburger buns', 'other'], ['Ground coffee', 'other'], ['Veggie burgers', 'other'], ['Uncooked meatballs', 'ground'], ['Stew meat', 'steak'],
+    ['Shepherd\u2019s pie', 'casserole'], ['Turkey (14 lb)', 'whole'], ['Jam\u00f3n serrano', 'prosciutto'], ['Cooked rice', 'other']]) assert.equal(guessCat(name), cat, name);
 });
 test('guesses the kind from the name', () => {
   assert.equal(guessCat('Chicken thighs'), 'pieces');

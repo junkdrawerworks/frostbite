@@ -10,8 +10,17 @@ export async function appChecks({ page, ctx, base, assert, problems }) {
   await page.click('a.row >> text=Top basket');
   await page.waitForSelector('.tape >> text=Top basket');
   await page.click('text=Put something in');
+  // the guess shows under Kind as the name is typed, and the toast names the kind
+  assert.equal(await page.locator('dialog .guess').isHidden(), true, 'a guess before anything is typed');
+  await page.fill('#f-name', 'Chicken tikka masala');
+  assert.equal(await page.locator('dialog .guess').textContent(), 'Guess: Cooked meat or leftovers, 6 mo');
+  await page.selectOption('#f-cat', 'pieces');
+  assert.equal(await page.locator('dialog .guess').isHidden(), true, 'the guess stays up when a kind is chosen');
+  await page.selectOption('#f-cat', '');
   await page.fill('#f-name', 'Shrimp, 2 lb');
+  assert.equal(await page.locator('dialog .guess').textContent(), 'Guess: Shrimp, crayfish, squid, 18 mo');
   await page.click('dialog >> button[type=submit]');
+  await page.waitForSelector('.toast.show >> text=Shrimp, 2 lb added: shrimp or squid, best within 18 months.');
   await page.waitForSelector('.row >> text=Shrimp, 2 lb');
   assert.equal(await page.evaluate(() => window.__frostbite.ledger.docs('items').find(i => i.name === 'Shrimp, 2 lb').cat), 'shrimp');
   // put in today reads that way (not "today in" or "today ago"); older things say how long they've been in

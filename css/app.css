@@ -3,3 +3,4 @@
 @media (prefers-color-scheme: dark) { :root { --accent: #8CC4EC; --accent-ink: #0C2236; --tape: #2C5A80; --tape-ink: #EAF5FF; --tape-edge: #173A57; } }
 .crumb { margin: 0 0 8px; font-size: 15px; } .crumb a { color: var(--ink2); text-decoration: none; }
 .small { font-size: 14px; }
+.due .more { margin: -6px 0 14px; } .due .more .linkish { min-height: 44px; padding: 0 2px; }

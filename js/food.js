@@ -109,10 +109,10 @@ export function status(item, now = new Date()) {
   const [, soon, past] = CATS[item.cat] || CATS.other;
   const keep = Number(item.keep) > 0 ? Number(item.keep) : past;
   const f = frozenFor(item.added, now);
-  if (!f) return { state: 'ok', frac: 0, left: keep, months: 0, days: null };
+  if (!f) return { state: 'ok', frac: 0, left: keep, months: 0, days: null, keep };
   const m = f.months, use = keep > soon ? soon : keep - 1;
   const state = m >= keep ? 'past' : (keep <= 1 ? f.days >= 21 : m >= use) ? 'soon' : 'ok';
-  return { state, frac: f.days / (keep * 30.44), left: keep - m, months: m, days: f.days };
+  return { state, frac: f.days / (keep * 30.44), left: keep - m, months: m, days: f.days, keep };
 }
 
 // One order for Eat these first, a shelf's list and the Dispatch slip (frostbite_slip.py sorts the same way): past its

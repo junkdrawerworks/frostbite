@@ -47,6 +47,7 @@ export async function appChecks({ page, ctx, base, assert, problems }) {
   await page.click('dialog >> button[type=submit]');
   await page.waitForSelector('.tape >> text=Ice cream bin');
   assert.equal(await page.evaluate(() => !!window.__frostbite.ledger.doc('zones', 'new-bin')), true);
+  await moreDue({ page, assert });
   await connectChecks({ page, ctx, base, assert, problems });
   await secondDevice({ ctx, base, assert });
   await stickerTaken({ ctx, base, assert });
@@ -133,6 +134,30 @@ async function dateChecks({ page, assert }) {
   await page.waitForFunction(() => !document.querySelector('dialog[open]'));
   assert.deepEqual([(await chops()).added, (await chops()).keep], ['2026-11-19', null]);
   await page.evaluate(() => { const { ledger, render } = window.__frostbite; ledger.del('items', ledger.docs('items').find(i => i.name === 'Pork chops').id); render(); });
+}
+
+// After a long stock-take, 24 things are due: Eat these first shows six and says how many more, which open in place;
+// and a one-month kind reads "1 month", not "1 months".
+async function moreDue({ page, assert }) {
+  await page.evaluate(() => {
+    const { ledger } = window.__frostbite;
+    for (let i = 1; i <= 20; i++) ledger.put('items', { id: 'old' + i, name: `Old roast ${String(i).padStart(2, '0')}`, zone: 'chest-bottom', qty: 1, added: `2025-0${1 + i % 9}-01`, cat: 'steak' });
+    ledger.put('items', { id: 'bacon', name: 'Bacon', zone: 'kitchen-door', qty: 1, added: '2026-11-20', cat: 'bacon' });
+    location.hash = '';
+  });
+  await page.waitForSelector('.due');
+  const due = await page.evaluate(() => window.__frostbite.ledger.docs('items').length);
+  assert.equal(await page.locator('.due .row').count(), 6);
+  await page.click('.due >> text=and 18 more due');
+  assert.equal(await page.locator('.due .row').count(), 24, 'the rest opened in place');
+  assert.equal(await page.locator('.due .more').count(), 0);
+  assert.equal(await page.evaluate(() => document.activeElement === document.querySelectorAll('.due .row')[6]), true, 'focus on the first of the rest');
+  assert.ok(due > 24);
+  await page.evaluate(() => { location.hash = '#kitchen-door'; });
+  await page.click('.row >> text=Bacon');
+  await page.waitForSelector('dialog >> text=Bacon: best within 1 month. 1 month to go.');
+  await page.click('dialog >> text=Cancel');
+  await page.evaluate(() => { const { ledger, render } = window.__frostbite; for (const i of ledger.docs('items')) if (/^old|^bacon$/.test(i.id)) ledger.del('items', i.id); render(); });
 }
 
 // The laptop, connected while Google takes 3 s to answer its first list (a cold start), with the phone's freezer on the

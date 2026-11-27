@@ -44,10 +44,14 @@ function itemRow(it, showPlace = false) {
     s.state !== 'ok' ? h('span', { class: 'chip ' + CHIP[s.state][0] }, CHIP[s.state][1]) : h('span', { class: 'meta' }, s.left > 0 ? `${s.left} mo left` : '')));
 }
 
+// Eat these first shows six; 'and 18 more due' opens the rest in place (until the page goes elsewhere).
+let allDue = false;
 function renderHome() {
-  const first = useFirst(items(), 6), wait = ledger.notReady('freezers', 'zones');
+  const due = useFirst(items(), Infinity), first = allDue ? due : due.slice(0, 6), wait = ledger.notReady('freezers', 'zones');
+  const more = () => { allDue = true; render(); $$('.due .row')[6]?.focus(); };
   return [
-    first.length ? h('section', {}, h('h2', {}, 'Eat these first'), h('ul', { class: 'list' }, first.map(x => itemRow(x.i, true)))) : null,
+    due.length ? h('section', { class: 'due' }, h('h2', {}, 'Eat these first'), h('ul', { class: 'list' }, first.map(x => itemRow(x.i, true))),
+      due.length > first.length ? h('p', { class: 'more' }, h('button', { type: 'button', class: 'linkish', onclick: more }, `and ${due.length - first.length} more due`)) : null) : null,
     freezers().map(f => h('section', {}, h('h2', {}, f.name), f.place ? h('p', { class: 'muted' }, f.place) : null,
       h('ul', { class: 'list' }, zones().filter(z => z.freezer === f.id).map(z => {
         const n = inZone(z.id).reduce((t, i) => t + (i.qty || 1), 0);
@@ -102,7 +106,7 @@ async function itemSheet(it) {
   const s = status(it);
   const v = await sheet({ title: it.name, ok: it.qty > 1 ? 'Took one out' : 'Used it up', other: 'Edit',
     body: h('div', {}, h('p', {}, `${it.qty || 1} in ${placeOf(it.zone)}. ${frozenOn(it.added)}`),
-      h('p', { class: 'muted' }, `${(CATS[it.cat] || CATS.other)[0]}: best within ${it.keep || (CATS[it.cat] || CATS.other)[2]} months. ${s.state === 'past' ? 'Past its best: eat it soon.' : s.state === 'soon' ? 'Use it soon.' : `${s.left} months to go.`}`),
+      h('p', { class: 'muted' }, `${(CATS[it.cat] || CATS.other)[0]}: best within ${months(s.keep)}. ${s.state === 'past' ? 'Past its best: eat it soon.' : s.state === 'soon' ? 'Use it soon.' : `${months(s.left)} to go.`}`),
       it.note ? h('p', {}, it.note) : null) });
   if (!v) return;
   if (v.__other) return editItem(it);
@@ -178,7 +182,7 @@ function render() {
   if (ledger.demo && !$('.sample-out')) st.after(sampleLink());
   document.title = r.view === 'item' && zone(r.id) ? `${zone(r.id).name} · Frostbite` : 'Frostbite';
 }
-window.addEventListener('hashchange', () => { render(); scrollTo(0, 0); });
+window.addEventListener('hashchange', () => { allDue = false; render(); scrollTo(0, 0); });
 ledger.on(() => { const st = $('#sync'); if (st) { st.className = 'sync ' + ledger.state; st.textContent = ledger.statusText(); } });
 render();
 ledger.keepUp(COLLS, render);

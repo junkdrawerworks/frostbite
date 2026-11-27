@@ -83,7 +83,7 @@ async function addItem(z) {
   const names = [...new Set(items().map(i => i.name))].sort();
   const dl = h('datalist', { id: 'past-names' }, names.map(n => h('option', { value: n })));
   const id = newId(6), made = v => ({ id, name: v.name, zone: z.id, qty: Math.max(1, parseInt(v.qty, 10) || 1), added: v.added || today(), cat: v.cat || guessCat(v.name), note: v.note });
-  const open = sheet({ title: 'Into ' + z.name, ok: 'Add', body: dl, check: v => refusedLine(made(v)), fields: [
+  const open = sheet({ title: 'Into ' + z.name, ok: 'Add', body: dl, autofocus: true, check: v => refusedLine(made(v)), fields: [
     { name: 'name', label: 'What', required: true, list: 'past-names', placeholder: 'Chicken thighs' },
     { name: 'qty', label: 'How many', type: 'number', value: 1, inputmode: 'numeric', min: 1 },
     { name: 'added', label: 'Frozen on', type: 'date', value: today() },

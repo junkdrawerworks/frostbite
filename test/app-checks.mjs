@@ -248,6 +248,19 @@ async function secondDevice({ ctx, base, assert }) {
     const { _updated, ...was } = google.store['frostbite.freezers']['garage-chest-freezer'];
     assert.deepEqual(was, chest, "the phone's freezer was replaced");
     assert.equal(google.store['frostbite.freezers']['garage-chest-freezer-2'].name, 'Garage chest freezer');
+    // a sheet opened, then the copy forgotten before Save (a new ledger in another tab, say): it isn't saved from
+    // nothing, and the sheet stays open with what was typed, for a freezer and for a shelf
+    for (const [button, coll, typed] of [['Add a freezer', 'freezers', 'Basement upright'], ['Add a shelf to Garage chest freezer', 'zones', 'Top basket']]) {
+      await p.goto(base);
+      await p.locator('button', { hasText: button }).first().click();
+      await p.waitForSelector('dialog[open]');
+      await p.evaluate(c => { const m = window.__frostbite.ledger.m(c); m.since = 0; m.listed = false; }, coll);
+      await p.fill('#f-name', typed);
+      await p.click('dialog >> button[type=submit]');
+      await p.waitForSelector('dialog[open] .sheet-msg >> text=Still loading from the ledger. Try again in a moment.');
+      assert.equal(await p.inputValue('dialog[open] #f-name'), typed, `${button}: the refused Save lost what was typed`);
+      assert.equal(Object.values(google.store['frostbite.' + coll] || {}).some(d => d.name === typed), false, `${button}: saved before the ledger answered`);
+    }
     assert.deepEqual(errors, [], 'errors on the laptop');
   } finally { await laptop.close(); }
 }

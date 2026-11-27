@@ -1,7 +1,7 @@
 // Frostbite: a sticker on each freezer shelf or bin. Tap it to see what's in there and how long it's been frozen,
 // add what you put in, and take out what you use. The oldest things come up first, here and on the Dispatch slip.
 import { $, $$, h, mount, toast, sheet, confirmSheet, route, go, dayText, ageText, agoText, daysSince, today, buzz, held, sampleLink } from './kit/ui.js';
-import { Ledger, watchConnectLinks, refusal, STILL_LOADING } from './kit/ledger.js';
+import { Ledger, watchConnectLinks, refusal, refusedLine, STILL_LOADING } from './kit/ledger.js';
 import { tagUrl, uniqueSlug, newId } from './kit/tags.js';
 import { nfcPanel } from './kit/panel.js';
 import { CATS, SHORT, guessCat, status, useFirst, byTime } from './food.js';
@@ -82,7 +82,8 @@ function renderZone(z) {
 async function addItem(z) {
   const names = [...new Set(items().map(i => i.name))].sort();
   const dl = h('datalist', { id: 'past-names' }, names.map(n => h('option', { value: n })));
-  const open = sheet({ title: 'Into ' + z.name, ok: 'Add', body: dl, fields: [
+  const id = newId(6), made = v => ({ id, name: v.name, zone: z.id, qty: Math.max(1, parseInt(v.qty, 10) || 1), added: v.added || today(), cat: v.cat || guessCat(v.name), note: v.note });
+  const open = sheet({ title: 'Into ' + z.name, ok: 'Add', body: dl, check: v => refusedLine(made(v)), fields: [
     { name: 'name', label: 'What', required: true, list: 'past-names', placeholder: 'Chicken thighs' },
     { name: 'qty', label: 'How many', type: 'number', value: 1, inputmode: 'numeric', min: 1 },
     { name: 'added', label: 'Frozen on', type: 'date', value: today() },
@@ -98,8 +99,7 @@ async function addItem(z) {
   name.addEventListener('input', showGuess); kind.addEventListener('change', showGuess);
   const v = await open;
   if (!v || v.__danger || !v.name) return;
-  const cat = v.cat || guessCat(v.name);
-  ledger.put('items', { id: newId(6), name: v.name, zone: z.id, qty: Math.max(1, parseInt(v.qty, 10) || 1), added: v.added || today(), cat, note: v.note });
+  const { cat } = ledger.put('items', made(v));
   buzz(50); toast(`${v.name} added: ${SHORT[cat]}, best within ${months(CATS[cat][2])}.`); render();
 }
 
@@ -116,7 +116,8 @@ async function itemSheet(it) {
 }
 
 async function editItem(it) {
-  const open = sheet({ title: 'Edit ' + it.name, danger: 'Delete', fields: [
+  const made = v => ({ ...it, name: v.name, qty: Math.max(1, parseInt(v.qty, 10) || 1), added: v.added, cat: v.cat, keep: Number(v.keep) >= 1 ? Number(v.keep) : null, zone: v.zone, note: v.note });
+  const open = sheet({ title: 'Edit ' + it.name, danger: 'Delete', check: v => refusedLine(made(v)), fields: [
     { name: 'name', label: 'What', value: it.name, required: true },
     { name: 'qty', label: 'How many', type: 'number', value: it.qty || 1, inputmode: 'numeric' },
     { name: 'added', label: 'Frozen on', type: 'date', value: it.added },
@@ -129,13 +130,16 @@ async function editItem(it) {
   const v = await open;
   if (!v) return;
   if (v.__danger) { if (await confirmSheet(`Delete ${it.name}?`, 'For something thrown out or entered by mistake.', 'Delete')) ledger.del('items', it.id); render(); return; }
-  ledger.put('items', { ...it, name: v.name, qty: Math.max(1, parseInt(v.qty, 10) || 1), added: v.added, cat: v.cat, keep: Number(v.keep) >= 1 ? Number(v.keep) : null, zone: v.zone, note: v.note });
+  ledger.put('items', made(v));
   render();
 }
 
 // A freezer: rename it, or delete it once its shelves are empty (they go with it). Resolves to the freezer saved, or null.
 async function editFreezer(f, note = null) {
-  const v = await sheet({ title: f ? f.name : 'New freezer', danger: f ? 'Delete' : null, body: note ? h('p', { class: 'muted' }, note) : null, fields: [
+  const made = v => ({ ...(f || {}), id: f?.id || uniqueSlug(v.name, new Set(freezers().map(x => x.id))), ...v });
+  // a new freezer waits for the ledger (its name could be one another device has), with the sheet kept open
+  const check = v => !f && !ledger.synced('freezers') ? STILL_LOADING : refusedLine(made(v));
+  const v = await sheet({ title: f ? f.name : 'New freezer', danger: f ? 'Delete' : null, check, body: note ? h('p', { class: 'muted' }, note) : null, fields: [
     { name: 'name', label: 'Name', value: f?.name, required: true, placeholder: 'Garage chest freezer' },
     { name: 'place', label: 'Where', value: f?.place } ] });
   if (!v) return null;
@@ -150,9 +154,7 @@ async function editFreezer(f, note = null) {
     return null;
   }
   if (!v.name) return null;
-  if (!f && !ledger.synced('freezers')) { toast(STILL_LOADING, 'bad'); return null; }
-  const id = f?.id || uniqueSlug(v.name, new Set(freezers().map(x => x.id)));
-  const saved = ledger.put('freezers', { ...(f || {}), id, ...v });
+  const saved = ledger.put('freezers', made(v));
   render();
   return saved;
 }
@@ -163,7 +165,10 @@ async function editZone(z, freezerId = z?.freezer, presetId = null) {
     if (!f) return;
     freezerId = f.id;
   }
-  const v = await sheet({ title: z ? z.name : 'New shelf or bin', danger: z ? 'Delete' : null, fields: [
+  const made = v => ({ ...(z || {}), id: z?.id || presetId || uniqueSlug(`${freezers().find(f => f.id === v.freezer)?.name || ''} ${v.name}`, new Set(zones().map(x => x.id))),
+    name: v.name, freezer: v.freezer, order: Number(v.order) || 99 });
+  const check = v => !z && !ledger.synced('zones') ? STILL_LOADING : refusedLine(made(v));
+  const v = await sheet({ title: z ? z.name : 'New shelf or bin', danger: z ? 'Delete' : null, check, fields: [
     { name: 'name', label: 'Name', value: z?.name, required: true, placeholder: 'Top basket' },
     { name: 'freezer', label: 'In', type: 'select', value: freezerId || freezers()[0].id, options: freezers().map(f => [f.id, f.name]) },
     { name: 'order', label: 'Order', type: 'number', value: z?.order ?? zones().length + 1, inputmode: 'numeric' } ] });
@@ -173,11 +178,9 @@ async function editZone(z, freezerId = z?.freezer, presetId = null) {
     if (await confirmSheet(`Delete ${z.name}?`, 'Its sticker will open "not found".', 'Delete')) { ledger.del('zones', z.id); go('#'); }
     return;
   }
-  if (!z && !ledger.synced('zones')) { toast(STILL_LOADING, 'bad'); return; }
   // another device made this sticker's shelf while the sheet was open (the list came in meanwhile): keep theirs
   if (!z && presetId && zone(presetId)) { toast(`There's already a shelf here: ${zone(presetId).name}.`, 'bad'); go('#' + presetId); render(); return; }
-  const id = z?.id || presetId || uniqueSlug(`${freezers().find(f => f.id === v.freezer)?.name || ''} ${v.name}`, new Set(zones().map(x => x.id)));
-  ledger.put('zones', { ...(z || {}), id, name: v.name, freezer: v.freezer, order: Number(v.order) || 99 });
+  const { id } = ledger.put('zones', made(v));
   go('#' + id); render();
 }
 

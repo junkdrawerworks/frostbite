@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { guessCat, status, useFirst, CATS } from '../js/food.js';
+import { guessCat, status, useFirst, byTime, CATS } from '../js/food.js';
 const now = new Date(2026, 10, 26);
 // Each kind's months against FoodSafety.gov's Cold Food Storage Chart, freezer column (last reviewed Sep 19, 2023):
 // [the chart's row, its months]. The last number of each kind is the chart's (or its upper end).
@@ -79,4 +79,22 @@ test('a day is read as written, and counted on the calendar', () => {
   assert.equal(status({ cat: 'pieces', added: '2026-01' }, on).months, 10, "'2026-01' is the 1st");
   // across the spring clock change (Mar 8, 2026 in the US), Mar 1 to Mar 15 is 14 days, not 13
   assert.equal(status({ cat: 'bacon', added: '2026-03-01' }, new Date(2026, 2, 15, 12)).days, 14);
+});
+test('one order: past best first, then furthest through its time in days, then frozen longer ago, then by name', () => {
+  // four things each at exactly their time, added in this order; two ribeyes the same day; a name in capitals
+  const items = [
+    { id: 'b', name: 'Bacon', cat: 'bacon', added: '2026-10-27' }, { id: 'g', name: 'Ground beef', cat: 'ground', added: '2026-07-27' },
+    { id: 'c', name: 'Chicken thighs', cat: 'pieces', added: '2026-02-27' }, { id: 't', name: 'Whole turkey', cat: 'whole', added: '2025-11-27' },
+    { id: 'r', name: 'ribeye', cat: 'steak', added: '2026-07-20' }, { id: 'R', name: 'Ribeye', cat: 'steak', added: '2026-07-20' },
+    { id: 'o', name: 'Older ribeye', cat: 'steak', added: '2026-07-19', keep: 12 },
+  ];
+  // by days: bacon 31 of 30.44, ground beef 123 of 121.76, the turkey 365 of 365.28, chicken 273 of 273.96
+  assert.deepEqual(useFirst(items, 9, on).map(x => x.i.id), ['b', 'g', 't', 'c', 'o', 'R', 'r']);
+  assert.deepEqual(useFirst([...items].reverse(), 9, on).map(x => x.i.id), ['b', 'g', 't', 'c', 'o', 'R', 'r'], 'the order they were added in makes no difference');
+  // past best before use soon even when use soon is further through by days (Feb has 28 days: 1 month in 28 days)
+  const feb = new Date(2027, 2, 1);
+  assert.deepEqual(useFirst([{ id: 'soon', cat: 'ground', added: '2026-11-05' }, { id: 'past', cat: 'bacon', added: '2027-02-01' }], 9, feb).map(x => x.s.state), ['past', 'soon']);
+  // a shelf lists the rest after them, the same way
+  const shelf = [{ id: 'x', name: 'Peas', cat: 'other', added: '2026-11-20' }, ...items, { id: 'n', name: 'No date', cat: 'other' }].map(i => ({ i, s: status(i, on) })).sort(byTime);
+  assert.deepEqual(shelf.map(x => x.i.id), ['b', 'g', 't', 'c', 'o', 'R', 'r', 'x', 'n']);
 });

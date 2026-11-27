@@ -66,7 +66,8 @@ export function frozenFor(day, now = new Date()) {
   return { days: t - a, months: (ty - y) * 12 + (tm - m) - (td < d ? 1 : 0) };
 }
 
-// 'ok', 'soon' or 'past', how far through its time it is (0..1+), and the months left before it's past its best.
+// 'ok', 'soon' or 'past', how far through its time it is (0..1+, in days: a month is 30.44), and the months left
+// before it's past its best.
 // 'Use soon' starts at the kind's month; when that is the end itself (one number on the chart, or a time of its own as
 // short), a month before the end; and for a one-month time, from day 21.
 export function status(item, now = new Date()) {
@@ -76,10 +77,19 @@ export function status(item, now = new Date()) {
   if (!f) return { state: 'ok', frac: 0, left: keep, months: 0, days: null };
   const m = f.months, use = keep > soon ? soon : keep - 1;
   const state = m >= keep ? 'past' : (keep <= 1 ? f.days >= 21 : m >= use) ? 'soon' : 'ok';
-  return { state, frac: m / keep, left: keep - m, months: m, days: f.days };
+  return { state, frac: f.days / (keep * 30.44), left: keep - m, months: m, days: f.days };
 }
 
-// The items to eat first: furthest through their time, past-best ones first.
+// One order for Eat these first, a shelf's list and the Dispatch slip (frostbite_slip.py sorts the same way): past its
+// best, then use soon, then the rest; in each, furthest through its time, then the one frozen longer ago, then by name.
+const RANK = { past: 0, soon: 1, ok: 2 };
+const cmp = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+export function byTime(a, b) {
+  return RANK[a.s.state] - RANK[b.s.state] || b.s.frac - a.s.frac || (b.s.days ?? -Infinity) - (a.s.days ?? -Infinity)
+    || cmp(String(a.i.name ?? '').toLowerCase(), String(b.i.name ?? '').toLowerCase()) || cmp(String(a.i.id ?? ''), String(b.i.id ?? ''));
+}
+
+// The items to eat first: past best, then use soon, each furthest through its time first.
 export function useFirst(items, n = 5, now = new Date()) {
-  return items.map(i => ({ i, s: status(i, now) })).filter(x => x.s.state !== 'ok').sort((a, b) => b.s.frac - a.s.frac).slice(0, n);
+  return items.map(i => ({ i, s: status(i, now) })).filter(x => x.s.state !== 'ok').sort(byTime).slice(0, n);
 }

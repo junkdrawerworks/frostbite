@@ -63,28 +63,59 @@ def status(it, today):
     m = (today.year - a.year) * 12 + (today.month - a.month) - (1 if today.day < a.day else 0)
     use = soon if keep > soon else keep - 1   # one number on the chart: a month before it; one month: from day 21
     state = 'past' if m >= keep else 'soon' if (days >= 21 if keep <= 1 else m >= use) else 'ok'
-    return state, m / keep, m, keep, days
+    return state, days / (keep * 30.44), m, keep, days
 
-def eat_first(zones, items, n=3, width=32, today=None):
-    """The slip's lines from what read() gave: the n furthest through their time, or [] when nothing is close."""
-    today = today or datetime.date.today()
+RANK = {'past': 0, 'soon': 1, 'ok': 2}
+def due(zones, items, today):
+    """What's past its best or to use soon, in the app's order (food.js byTime): past best, then use soon; in each,
+    furthest through its time, then the one frozen longer ago, then by name. Rows of (name, shelf, state, months, keep,
+    days)."""
     zone = {z.get('id'): z for z in zones}
     rows = []
     for it in items:
         try:   # one odd record (no date, a date typed by hand, no name) is left off, not the whole section
-            if not it.get('name'): continue
+            name = str(it.get('name') or '')
+            if not name.strip(): continue
             s = status(it, today)
             if s is None or s[0] == 'ok': continue
             state, frac, m, keep, days = s
-            rows.append((frac, str(it['name']), str(zone.get(it.get('zone'), {}).get('name') or ''), m, keep))
+            where = str(zone.get(it.get('zone'), {}).get('name') or '')
+            rows.append(((RANK[state], -frac, -days, name.lower(), str(it.get('id', ''))), (name, where, state, m, keep, days)))
         except Exception:
             continue
-    rows.sort(key=lambda r: r[0], reverse=True)
+    return [r for k, r in sorted(rows, key=lambda r: r[0])]
+
+def months_text(m):
+    """'3 mo', and from 24 months in years as the app's rows give them: '2 yr', '2.5 yr', '11 yr'."""
+    if m != int(m): return f'{m:g} mo'
+    m = int(m)
+    if m < 24: return f'{m} mo'
+    if m % 12 and m < 120: t = (20 * m + 12) // 24; return f'{t // 10}.{t % 10} yr'   # tenths, halves up, as toFixed
+    return f'{(m + 6) // 12} yr'
+
+def age_text(days, m):
+    """How long it's been in, as the app's rows say it: '3 wk', '10 mo', '2 yr'."""
+    if days < 1: return 'today'
+    if days < 14: return '1 day' if days == 1 else f'{days} days'
+    if days < 61: return f'{(2 * days + 7) // 14} wk'
+    return months_text(m)
+
+NB = '\xa0'   # a space the wrap won't break at (textwrap breaks only at ASCII whitespace)
+def glue(s):
+    """A number stays with the word after it ('1 lb'), and a last number with the word before it ('pack of 4')."""
+    return re.sub(r'(?<=[0-9]) (?=\S)', NB, re.sub(r' (?=[0-9]\S*$)', NB, s.strip()))
+def wrap(text, width, first):
+    return [l.replace(NB, ' ') for l in textwrap.wrap(text, width, initial_indent=first, subsequent_indent='  ', break_on_hyphens=False)]
+
+def eat_first(zones, items, n=3, width=32, today=None):
+    """The slip's lines from what read() gave: the n furthest through their time, or [] when nothing is close. Each is
+    '- <name>' then '  <shelf>: <how long in>, <PAST BEST or N mo left>', and only the name or the shelf ever wraps."""
+    rows = due(zones, items, today or datetime.date.today())
     if not rows: return []
     out = ['FREEZER: EAT FIRST']
-    for frac, name, where, m, keep in rows[:n]:
-        flag = 'PAST BEST' if m >= keep else f'{keep - m} mo left'
-        out += textwrap.wrap(f'- {name}{f" ({where})" if where else ""}, {m} mo, {flag}', width, subsequent_indent='  ')
+    for name, where, state, m, keep, days in rows[:n]:
+        tail = f'{age_text(days, m)}, {"PAST BEST" if state == "past" else months_text(keep - m) + " left"}'.replace(' ', NB)
+        out += wrap(glue(name), width, '- ') + wrap(f'{glue(where)}: {tail}' if where.strip() else tail, width, '  ')
     return out
 
 def use_first_lines(url, key, n=3, width=32, today=None, deadline=DEADLINE):

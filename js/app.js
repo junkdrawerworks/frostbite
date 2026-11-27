@@ -4,7 +4,7 @@ import { $, h, mount, toast, sheet, confirmSheet, route, go, dayText, ageText, a
 import { Ledger, watchConnectLinks, refusal, STILL_LOADING } from './kit/ledger.js';
 import { tagUrl, uniqueSlug, newId } from './kit/tags.js';
 import { nfcPanel } from './kit/panel.js';
-import { CATS, guessCat, status, useFirst } from './food.js';
+import { CATS, guessCat, status, useFirst, byTime } from './food.js';
 import { SAMPLE } from './sample.js';
 
 const demo = new URLSearchParams(location.search).has('demo');
@@ -15,7 +15,7 @@ const freezers = () => ledger.docs('freezers').sort((a, b) => a.name.localeCompa
 const zones = () => ledger.docs('zones').sort((a, b) => (a.order ?? 99) - (b.order ?? 99) || a.name.localeCompare(b.name));
 const items = () => ledger.docs('items');
 const zone = id => ledger.doc('zones', id);
-const inZone = id => items().filter(i => i.zone === id).sort((a, b) => status(b).frac - status(a).frac);
+const inZone = id => items().filter(i => i.zone === id).map(i => ({ i, s: status(i) })).sort(byTime).map(x => x.i);
 const CHIP = { ok: ['ok', ''], soon: ['warn', 'use soon'], past: ['bad', 'past best'] };
 // How long it's been in, for a row ('frozen today', 'in for 3 days'), and when it went in, for a sentence.
 const inFor = day => { const d = daysSince(day); return d == null ? '' : d < 1 ? 'frozen today' : `in for ${ageText(day)}`; };

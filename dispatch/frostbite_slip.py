@@ -56,7 +56,7 @@ def status(it, today):
     soon, past = CATS.get(it.get('cat'), CATS['other'])
     try: keep = float(it.get('keep') or 0)                          # typed into the sheet as text: '6'
     except (TypeError, ValueError): keep = 0
-    keep = (int(keep) if keep == int(keep) else keep) if keep > 0 else past
+    keep = (int(keep) if keep == int(keep) else keep) if keep > 0 else past   # 0, -2 or none: the kind's months
     a = day_of(it.get('added'))
     if a is None: return None
     days = (today - a).days
@@ -77,7 +77,7 @@ def due(zones, items, today):
             name = str(it.get('name') or '')
             if not name.strip(): continue
             s = status(it, today)
-            if s is None or s[0] == 'ok': continue
+            if s is None or s[0] == 'ok' or s[4] < 0: continue   # a day still to come is a typo: Frostbite lists it nowhere
             state, frac, m, keep, days = s
             where = str(zone.get(it.get('zone'), {}).get('name') or '')
             rows.append(((RANK[state], -frac, -days, name.lower(), str(it.get('id', ''))), (name, where, state, m, keep, days)))

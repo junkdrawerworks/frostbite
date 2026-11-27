@@ -17,6 +17,7 @@ export async function appChecks({ page, ctx, base, assert, problems }) {
   // put in today reads that way (not "today in" or "today ago"); older things say how long they've been in
   assert.match(await page.locator('.row', { hasText: 'Shrimp, 2 lb' }).locator('.s').textContent(), /^frozen today · /);
   assert.match(await page.locator('.row', { hasText: 'Chicken thighs' }).locator('.s').textContent(), /^in for 10 mo · /);
+  await dateChecks({ page, assert });
   await page.click('.row >> text=Shrimp, 2 lb');
   await page.waitForSelector('dialog >> text=1 in Chest freezer · Top basket. Frozen today.');
   // Edit sits beside Used it up as a plain button, not a red one (it changes nothing by itself)
@@ -39,6 +40,43 @@ export async function appChecks({ page, ctx, base, assert, problems }) {
   assert.equal(await page.evaluate(() => !!window.__frostbite.ledger.doc('zones', 'new-bin')), true);
   await connectChecks({ page, ctx, base, assert, problems });
   await secondDevice({ ctx, base, assert });
+}
+
+// On a shelf (the sample's, on 26 Nov 2026): a Frozen on day a year ahead, or a year typed as 26 (Chrome on a laptop
+// keeps 0026), keeps the sheet open with what was typed and says why; Best within takes 1 or more, and an emptied one is
+// the kind's usual.
+async function dateChecks({ page, assert }) {
+  const refused = async (why, what) => {
+    await page.click('dialog[open] >> button[type=submit]');
+    assert.equal(await page.locator('dialog[open]').count(), 1, `${what}: the sheet closed`);
+    assert.equal(await page.locator('dialog[open] [name=added]').evaluate(e => e.validationMessage), why, what);
+  };
+  await page.click('text=Put something in');
+  assert.equal(await page.getAttribute('#f-added', 'max'), '2026-11-26');
+  await page.fill('#f-name', 'Pork chops');
+  await page.fill('#f-added', '2027-11-20');
+  await refused('That date is in the future.', 'a year ahead');
+  await page.fill('#f-added', '0026-11-20');
+  await refused('Check the year.', 'year 26');
+  assert.equal(await page.inputValue('#f-name'), 'Pork chops', 'what was typed is kept');
+  await page.fill('#f-added', '2026-11-20');
+  await page.click('dialog[open] >> button[type=submit]');
+  await page.waitForSelector('.row >> text=Pork chops');
+  const chops = () => page.evaluate(() => window.__frostbite.ledger.docs('items').find(i => i.name === 'Pork chops'));
+  assert.equal((await chops()).added, '2026-11-20');
+  await page.click('.row >> text=Pork chops');
+  await page.click('dialog >> text=Edit');
+  await page.fill('#f-added', '2026-12-20');
+  await refused('That date is in the future.', 'Edit, a month ahead');
+  await page.fill('#f-added', '2026-11-19');
+  await page.fill('#f-keep', '-2');
+  await page.click('dialog[open] >> button[type=submit]');
+  assert.equal(await page.locator('dialog[open]').count(), 1, 'Best within -2 was saved');
+  await page.fill('#f-keep', '');
+  await page.click('dialog[open] >> button[type=submit]');
+  await page.waitForFunction(() => !document.querySelector('dialog[open]'));
+  assert.deepEqual([(await chops()).added, (await chops()).keep], ['2026-11-19', null]);
+  await page.evaluate(() => { const { ledger, render } = window.__frostbite; ledger.del('items', ledger.docs('items').find(i => i.name === 'Pork chops').id); render(); });
 }
 
 // The laptop, connected while Google takes 3 s to answer its first list (a cold start), with the phone's freezer on the

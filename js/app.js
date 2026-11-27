@@ -1,6 +1,6 @@
 // Frostbite: a sticker on each freezer shelf or bin. Tap it to see what's in there and how long it's been frozen,
 // add what you put in, and take out what you use. The oldest things come up first, here and on the Dispatch slip.
-import { $, h, mount, toast, sheet, confirmSheet, route, go, dayText, ageText, agoText, daysSince, today, buzz, held, sampleLink } from './kit/ui.js';
+import { $, $$, h, mount, toast, sheet, confirmSheet, route, go, dayText, ageText, agoText, daysSince, today, buzz, held, sampleLink } from './kit/ui.js';
 import { Ledger, watchConnectLinks, refusal, STILL_LOADING } from './kit/ledger.js';
 import { tagUrl, uniqueSlug, newId } from './kit/tags.js';
 import { nfcPanel } from './kit/panel.js';
@@ -24,6 +24,15 @@ const frozenOn = day => { const d = daysSince(day); return d == null ? 'No freez
 // are taken, and a save would replace the one another device has under that name), and asks for the latest first.
 const COLLS = ['freezers', 'zones', 'items'];
 const fresh = then => e => held(e.currentTarget, ledger.catchUp(COLLS)).then(then);
+// The day it went in: not after today, and not before 2000 (Chrome on a laptop keeps a year typed as 26 as 0026). Add
+// and Save keep the sheet open, with what was typed, until it's right. (The sheet just opened is the last one.)
+const FIRST_DAY = '2000-01-01';
+function dayField() {
+  const input = $$('dialog.sheet').at(-1).querySelector('[name=added]');
+  input.max = today(); input.min = FIRST_DAY;
+  const check = () => input.setCustomValidity(input.value > today() ? 'That date is in the future.' : input.value && input.value < FIRST_DAY ? 'Check the year.' : '');
+  input.addEventListener('input', check); check();
+}
 const placeOf = z => { const zz = zone(z); const f = zz && ledger.doc('freezers', zz.freezer); return [f?.name, zz?.name].filter(Boolean).join(' · '); };
 
 function itemRow(it, showPlace = false) {
@@ -67,13 +76,15 @@ function renderZone(z) {
 async function addItem(z) {
   const names = [...new Set(items().map(i => i.name))].sort();
   const dl = h('datalist', { id: 'past-names' }, names.map(n => h('option', { value: n })));
-  const v = await sheet({ title: 'Into ' + z.name, ok: 'Add', body: dl, fields: [
+  const open = sheet({ title: 'Into ' + z.name, ok: 'Add', body: dl, fields: [
     { name: 'name', label: 'What', required: true, list: 'past-names', placeholder: 'Chicken thighs' },
     { name: 'qty', label: 'How many', type: 'number', value: 1, inputmode: 'numeric', min: 1 },
     { name: 'added', label: 'Frozen on', type: 'date', value: today() },
     { name: 'cat', label: 'Kind (sets how long it keeps)', type: 'select', value: '', options: [['', 'Guess from the name'], ...Object.entries(CATS).map(([k, v]) => [k, `${v[0]} (${v[2]} mo)`])] },
     { name: 'note', label: 'Note', placeholder: 'Marinated; 2 lb' },
   ] });
+  dayField();
+  const v = await open;
   if (!v || v.__danger || !v.name) return;
   ledger.put('items', { id: newId(6), name: v.name, zone: z.id, qty: Math.max(1, parseInt(v.qty, 10) || 1), added: v.added || today(), cat: v.cat || guessCat(v.name), note: v.note });
   buzz(50); toast(`${v.name} added.`); render();
@@ -92,18 +103,20 @@ async function itemSheet(it) {
 }
 
 async function editItem(it) {
-  const v = await sheet({ title: 'Edit ' + it.name, danger: 'Delete', fields: [
+  const open = sheet({ title: 'Edit ' + it.name, danger: 'Delete', fields: [
     { name: 'name', label: 'What', value: it.name, required: true },
     { name: 'qty', label: 'How many', type: 'number', value: it.qty || 1, inputmode: 'numeric' },
     { name: 'added', label: 'Frozen on', type: 'date', value: it.added },
     { name: 'cat', label: 'Kind', type: 'select', value: it.cat, options: Object.entries(CATS).map(([k, v]) => [k, `${v[0]} (${v[2]} mo)`]) },
-    { name: 'keep', label: 'Best within (months), if not the usual', type: 'number', value: it.keep || '', inputmode: 'numeric' },
+    { name: 'keep', label: 'Best within (months), if not the usual', type: 'number', value: it.keep > 0 ? it.keep : '', inputmode: 'numeric', min: 1 },
     { name: 'zone', label: 'Shelf', type: 'select', value: it.zone, options: zones().map(z => [z.id, placeOf(z.id)]) },
     { name: 'note', label: 'Note', value: it.note },
   ] });
+  dayField();
+  const v = await open;
   if (!v) return;
   if (v.__danger) { if (await confirmSheet(`Delete ${it.name}?`, 'For something thrown out or entered by mistake.', 'Delete')) ledger.del('items', it.id); render(); return; }
-  ledger.put('items', { ...it, name: v.name, qty: Math.max(1, parseInt(v.qty, 10) || 1), added: v.added, cat: v.cat, keep: Number(v.keep) || null, zone: v.zone, note: v.note });
+  ledger.put('items', { ...it, name: v.name, qty: Math.max(1, parseInt(v.qty, 10) || 1), added: v.added, cat: v.cat, keep: Number(v.keep) >= 1 ? Number(v.keep) : null, zone: v.zone, note: v.note });
   render();
 }
 

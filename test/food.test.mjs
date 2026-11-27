@@ -98,3 +98,7 @@ test('one order: past best first, then furthest through its time in days, then f
   const shelf = [{ id: 'x', name: 'Peas', cat: 'other', added: '2026-11-20' }, ...items, { id: 'n', name: 'No date', cat: 'other' }].map(i => ({ i, s: status(i, on) })).sort(byTime);
   assert.deepEqual(shelf.map(x => x.i.id), ['b', 'g', 't', 'c', 'o', 'R', 'r', 'x', 'n']);
 });
+test("a day still to come is never due, and Best within of 0 or less is the kind's usual", () => {
+  assert.deepEqual(useFirst([{ id: 'f', cat: 'bacon', added: '2027-11-20' }, { id: 'g', cat: 'pieces', added: '2026-12-01', keep: 1 }], 9, on), []);
+  for (const keep of [0, -2, '0', '', null]) assert.deepEqual(status({ cat: 'steak', added: '2026-11-20', keep }, on).left, 12, String(keep));
+});

@@ -38,6 +38,43 @@ export async function appChecks({ page, ctx, base, assert, problems }) {
   await page.waitForSelector('.tape >> text=Ice cream bin');
   assert.equal(await page.evaluate(() => !!window.__frostbite.ledger.doc('zones', 'new-bin')), true);
   await connectChecks({ page, ctx, base, assert, problems });
+  await secondDevice({ ctx, base, assert });
+}
+
+// The laptop, connected while Google takes 3 s to answer its first list (a cold start), with the phone's freezer on the
+// sheet: Add a freezer waits for the list, and a second 'Garage chest freezer' then gets an id of its own instead of
+// replacing the phone's.
+async function secondDevice({ ctx, base, assert }) {
+  const { DemoLedger } = await import(new URL('../js/kit/ledger.js', import.meta.url));
+  const chest = { id: 'garage-chest-freezer', name: 'Garage chest freezer', place: 'Garage, by the door' };
+  const google = new DemoLedger({ 'frostbite.freezers': [chest] });
+  const laptop = await ctx.browser().newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
+  const errors = [];
+  laptop.on('page', p => p.on('pageerror', e => errors.push(e.message)));
+  try {
+    await laptop.route('https://script.google.com/**', async route => {
+      const body = JSON.parse(route.request().postData() || '{}');
+      if (body.op === 'list') await new Promise(r => setTimeout(r, 3000));
+      return route.fulfill({ contentType: 'application/json', body: JSON.stringify(google.handle(body)) });
+    });
+    await laptop.addInitScript(() => { try { localStorage.getItem('frostbite.ledger') || localStorage.setItem('frostbite.ledger',
+      JSON.stringify({ url: 'https://script.google.com/macros/s/AKfyTEST/exec', key: 'k'.repeat(40) })); } catch {} });
+    const p = await laptop.newPage();
+    await p.goto(base);
+    await p.waitForSelector('.empty >> text=Loading…');
+    const add = p.locator('button', { hasText: 'Add a freezer' });
+    assert.equal(await add.isDisabled(), true, 'Add a freezer offered before the ledger answered');
+    await p.waitForSelector('h2 >> text=Garage chest freezer', { timeout: 10000 });
+    assert.equal(await add.isDisabled(), false);
+    await add.click();
+    await p.fill('#f-name', 'Garage chest freezer');
+    await p.click('dialog >> button[type=submit]');
+    await p.waitForFunction(() => !/Saving/.test(document.querySelector('#sync').textContent) && window.__frostbite.ledger.docs('freezers').length === 2);
+    const { _updated, ...was } = google.store['frostbite.freezers']['garage-chest-freezer'];
+    assert.deepEqual(was, chest, "the phone's freezer was replaced");
+    assert.equal(google.store['frostbite.freezers']['garage-chest-freezer-2'].name, 'Garage chest freezer');
+    assert.deepEqual(errors, [], 'errors on the laptop');
+  } finally { await laptop.close(); }
 }
 
 // Connect links opened in a tab already on Frostbite, with two pretend ledgers (the kit's own DemoLedger behind two

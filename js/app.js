@@ -157,7 +157,11 @@ async function editFreezer(f, note = null) {
 }
 
 async function editZone(z, freezerId = z?.freezer, presetId = null) {
-  if (!freezers().length) { toast('Add a freezer first.', 'bad'); return; }
+  if (!freezers().length) {   // a fresh sticker before any freezer: the freezer first, then its shelf
+    const f = await editFreezer(null, 'First the freezer this shelf is in. The shelf comes next.');
+    if (!f) return;
+    freezerId = f.id;
+  }
   const v = await sheet({ title: z ? z.name : 'New shelf or bin', danger: z ? 'Delete' : null, fields: [
     { name: 'name', label: 'Name', value: z?.name, required: true, placeholder: 'Top basket' },
     { name: 'freezer', label: 'In', type: 'select', value: freezerId || freezers()[0].id, options: freezers().map(f => [f.id, f.name]) },

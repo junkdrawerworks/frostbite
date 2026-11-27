@@ -52,6 +52,35 @@ export async function appChecks({ page, ctx, base, assert, problems }) {
   await connectChecks({ page, ctx, base, assert, problems });
   await secondDevice({ ctx, base, assert });
   await stickerTaken({ ctx, base, assert });
+  await firstSticker({ ctx, base, assert });
+}
+
+// Connected to an empty ledger, the first sticker tapped before any freezer: Make it a shelf asks for the freezer, then
+// the shelf, and the shelf gets the sticker's id.
+async function firstSticker({ ctx, base, assert }) {
+  const { DemoLedger } = await import(new URL('../js/kit/ledger.js', import.meta.url));
+  const google = new DemoLedger({});
+  const phone = await ctx.browser().newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, serviceWorkers: 'block' });
+  try {
+    await phone.route('https://script.google.com/**', route => route.fulfill({ contentType: 'application/json', body: JSON.stringify(google.handle(JSON.parse(route.request().postData() || '{}'))) }));
+    await phone.addInitScript(() => { try { localStorage.getItem('frostbite.ledger') || localStorage.setItem('frostbite.ledger',
+      JSON.stringify({ url: 'https://script.google.com/macros/s/AKfyTEST/exec', key: 'k'.repeat(40) })); } catch {} });
+    const p = await phone.newPage();
+    await p.goto(base + '#bin-a');
+    await p.click('text=Make it a shelf');
+    await p.waitForSelector('dialog[open] h2 >> text=New freezer');
+    assert.match(await p.locator('dialog[open]').innerText(), /First the freezer this shelf is in\. The shelf comes next\./);
+    await p.fill('#f-name', 'Garage chest freezer');
+    await p.click('dialog[open] >> button[type=submit]');
+    await p.waitForSelector('dialog[open] h2 >> text=New shelf or bin');
+    assert.equal(await p.inputValue('#f-freezer'), 'garage-chest-freezer');
+    await p.fill('#f-name', 'Top basket');
+    await p.click('dialog[open] >> button[type=submit]');
+    await p.waitForSelector('.tape >> text=Top basket');
+    await p.waitForFunction(() => window.__frostbite.ledger.pending === 0);
+    assert.equal(google.store['frostbite.zones']['bin-a'].freezer, 'garage-chest-freezer');
+    assert.equal(google.store['frostbite.freezers']['garage-chest-freezer'].name, 'Garage chest freezer');
+  } finally { await phone.close(); }
 }
 
 // A phone whose copy of the lists is from earlier, before the laptop made the shelf for sticker chest-top: Make it a

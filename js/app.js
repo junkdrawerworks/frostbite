@@ -37,7 +37,7 @@ function renderHome() {
         return h('li', {}, h('a', { class: 'row', href: '#' + z.id }, h('span', { class: 'main' }, h('span', { class: 't' }, z.name), h('span', { class: 's' }, n ? `${n} thing${n > 1 ? 's' : ''}` : 'empty')), h('span', { class: 'meta' }, '›')));
       })),
       h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn ghost', onclick: () => editZone(null, f.id) }, `Add a shelf to ${f.name}`)))),
-    !freezers().length ? h('p', { class: 'empty' }, 'No freezers yet. Add one, then a sticker for each shelf or bin in it.') : null,
+    !freezers().length ? h('p', { class: 'empty' }, ledger.notReady('freezers') || 'No freezers yet. Add one, then a sticker for each shelf or bin in it.') : null,
     h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn', onclick: () => editFreezer(null) }, 'Add a freezer')),
     h('p', { class: 'muted small' }, 'Times are FoodSafety.gov\'s for quality at 0 °F. Food kept frozen stays safe; it just loses flavour and texture.'),
   ];
@@ -136,9 +136,9 @@ function render() {
   }
   let body;
   if (r.view === 'item') {
-    const z = zone(r.id);
-    body = z ? renderZone(z) : [h('p', { class: 'crumb' }, h('a', { href: '#' }, '‹ All freezers')), h('p', { class: 'empty' }, ledger.has('zones') ? 'This sticker isn\'t a shelf yet.' : 'Loading…'),
-      ledger.has('zones') ? h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn', onclick: () => editZone(null, null, r.id) }, 'Make it a shelf')) : null];
+    const z = zone(r.id), wait = ledger.notReady('zones');
+    body = z ? renderZone(z) : [h('p', { class: 'crumb' }, h('a', { href: '#' }, '‹ All freezers')), h('p', { class: 'empty' }, wait || 'This sticker isn\'t a shelf yet.'),
+      !wait ? h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn', onclick: () => editZone(null, null, r.id) }, 'Make it a shelf')) : null];
   } else body = renderHome();
   mount(app, body);
   const st = $('#sync'); st.className = 'sync ' + ledger.state; st.textContent = ledger.statusText();
@@ -147,6 +147,6 @@ function render() {
 window.addEventListener('hashchange', () => { render(); scrollTo(0, 0); });
 ledger.on(() => { const st = $('#sync'); if (st) { st.className = 'sync ' + ledger.state; st.textContent = ledger.statusText(); } });
 render();
-if (ledger.connected) ledger.sync(['freezers', 'zones', 'items']).then(render);
+ledger.keepUp(['freezers', 'zones', 'items'], render);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 window.__frostbite = { ledger, render };

@@ -142,9 +142,9 @@ export function useFirst(items, n = 5, now = new Date(), all = () => false) {
 
 // A freezer to empty by a day (a move, a defrost): the home page's line, after the freezer's name. left: how many things
 // are in it. 'Chest freezer: empty by Mar 15. 8 things left, 15 weeks: about 1 a week.' { head, text }, or null for a day
-// that can't be read. Weeks from two weeks out, days nearer; the pace finishes in time (rounded up), and a slow one says
-// '1 every 3 weeks'; a number never wraps away from the word after it. frostbite_slip.py's line is 'FREEZER: 8 LEFT BY
-// MAR 15'.
+// that can't be read. Weeks from two weeks out, days nearer; the pace, eaten steadily from today, finishes by the day,
+// and a slow one says '1 every 3 weeks'; a number never wraps away from the word after it. frostbite_slip.py's line is
+// 'FREEZER: 8 LEFT BY MAR 15'.
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const glued = ({ head, text }) => ({ head: head.replace(/([A-Z][a-z]{2}) (?=[0-9])/, '$1\u00a0'), text: text.replace(/([0-9]) (?=\S)/g, '$1\u00a0') });
 export function emptyBy(by, left, now = new Date()) {
@@ -161,6 +161,8 @@ function emptyLine(by, left, now) {
   if (days === 0) return { head: 'empty by today.', text: `${things} left.` };
   if (days === 1) return { head: `empty by ${date}.`, text: `${things} left, 1 day to go.` };
   const [n, unit] = days >= 14 ? [Math.round(days / 7), 'week'] : [days, 'day'];
-  const pace = left <= n / 2 ? `about 1 every ${Math.floor(n / left)} ${unit}s` : `about ${Math.ceil(left / n)} a ${unit}`;
+  // the pace from the time itself, not the weeks rounded (102 days reads "15 weeks", and 2 a week would take 105)
+  const per = unit === 'week' ? days / 7 : days;
+  const pace = left <= per / 2 ? `about 1 every ${Math.floor(per / left)} ${unit}s` : `about ${Math.ceil(left / per)} a ${unit}`;
   return { head: `empty by ${date}.`, text: `${things} left, ${n} ${unit}${n === 1 ? '' : 's'}: ${pace}.` };
 }

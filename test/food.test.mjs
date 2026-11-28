@@ -181,6 +181,16 @@ test('a freezer to empty by a day: what is left and how fast to go, and everythi
   assert.equal(line('2027-03-15', 8), 'empty by Mar 15. 8 things left, 15 weeks: about 1 a week.');
   assert.equal(line('2027-03-15', 30), 'empty by Mar 15. 30 things left, 15 weeks: about 2 a week.', 'rounded up, to finish in time');
   assert.equal(line('2027-03-15', 3), 'empty by Mar 15. 3 things left, 15 weeks: about 1 every 5 weeks.');
+  // the pace from the days themselves, not the weeks rounded: 102 days is "15 weeks", and 2 a week would take 105 days
+  assert.equal(line('2027-03-10', 30), 'empty by Mar 10. 30 things left, 15 weeks: about 3 a week.', 'a pace that finishes after the day');
+  assert.equal(line('2026-12-16', 8), 'empty by Dec 16. 8 things left, 3 weeks: about 4 a week.', '18 days: 3 a week takes 18.7');
+  // eaten steadily at the pace from today, everything is gone by the day, for any number of things up to 200 days out
+  for (let days = 2; days <= 200; days++) for (let left = 1; left <= 60; left++) {
+    const e = emptyBy(new Date(2026, 10, 28 + days).toLocaleDateString('en-CA'), left, nov28), m = /about (\d+) a (day|week)|about 1 every (\d+) (day|week)s/.exec(e.text.replace(/\u00a0/g, ' '));
+    if (!m) continue;
+    const per = (m[2] || m[4]) === 'week' ? 7 : 1, takes = m[1] ? left / Number(m[1]) * per : left * Number(m[3]) * per;
+    assert.ok(takes <= days + 1e-9, `${days} days, ${left} things: "${e.text}" takes ${takes.toFixed(1)} days`);
+  }
   assert.equal(line('2026-12-12', 1), 'empty by Dec 12. 1 thing left, 2 weeks: about 1 every 2 weeks.');
   assert.equal(line('2026-12-07', 8), 'empty by Dec 7. 8 things left, 9 days: about 1 a day.', 'days under two weeks');
   assert.equal(line('2026-11-29', 8), 'empty by Nov 29. 8 things left, 1 day to go.');

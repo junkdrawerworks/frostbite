@@ -4,7 +4,7 @@ import { $, $$, h, mount, toast, sheet, confirmSheet, route, go, dayText, ageTex
 import { Ledger, watchConnectLinks, refusal, refusedLine, STILL_LOADING } from './kit/ledger.js';
 import { tagUrl, uniqueSlug, newId } from './kit/tags.js';
 import { nfcPanel } from './kit/panel.js';
-import { found } from './kit/find.js';
+import { found, words } from './kit/find.js';
 import { CATS, SHORT, guessCat, status, useFirst, byTime } from './food.js';
 import { SAMPLE } from './sample.js';
 
@@ -102,28 +102,62 @@ function renderZone(z) {
   ];
 }
 
-async function addItem(z) {
-  const names = [...new Set(items().map(i => i.name))].sort();
-  const dl = h('datalist', { id: 'past-names' }, names.map(n => h('option', { value: n })));
-  const id = newId(6), made = v => ({ id, name: v.name, zone: z.id, qty: Math.max(1, parseInt(v.qty, 10) || 1), added: v.added || today(), cat: v.cat || guessCat(v.name), note: v.note });
+// Names put in before, with the kind each last went in as: every item this page has seen, eaten ones too (the ledger
+// keeps an eaten thing's record, and this page keeps what it saw before one was taken out here). Keyed the search's
+// way, so "chicken thighs" is "Chicken thighs". What's suggested under What, and the kind a name gets when Kind is left
+// on Guess from the name (a name filed by hand under another kind keeps it next time).
+const pastNames = new Map();
+const nameKey = n => words(n).join(' ');
+function learnNames() {
+  for (const d of Object.values(ledger.m('items').docs)) {
+    const k = typeof d?.name === 'string' ? nameKey(d.name) : '', at = d?._updated || 0;
+    if (k && !(pastNames.get(k)?.at > at)) pastNames.set(k, { name: d.name.trim(), cat: d.cat, at });
+  }
+  return pastNames;
+}
+const lastKind = name => { const p = pastNames.get(nameKey(name)); return p && CATS[p.cat] ? p.cat : null; };
+
+// Put something in. Add and another saves it and opens the sheet again for the next thing, with the same day and shelf
+// and a line saying what went in (a toast would be under the sheet), so a basket from the shop is one sheet after another.
+async function addItem(z, last = null) {
+  const names = [...learnNames().values()].sort((a, b) => a.name.localeCompare(b.name));
+  const dl = h('datalist', { id: 'past-names' }, names.map(n => h('option', { value: n.name, label: CATS[n.cat] ? CATS[n.cat][0] : null })));
+  const kindOf = v => v.cat || lastKind(v.name) || guessCat(v.name);
+  const id = newId(6), made = v => ({ id, name: v.name, zone: z.id, qty: Math.max(1, parseInt(v.qty, 10) || 1), added: v.added || today(), cat: kindOf(v), note: v.note });
   const open = sheet({ title: 'Into ' + z.name, ok: 'Add', body: dl, autofocus: true, check: v => refusedLine(made(v)), fields: [
     { name: 'name', label: 'What', required: true, list: 'past-names', placeholder: 'Chicken thighs' },
     { name: 'qty', label: 'How many', type: 'number', value: 1, inputmode: 'numeric', min: 1 },
-    { name: 'added', label: 'Frozen on', type: 'date', value: today() },
+    { name: 'added', label: 'Frozen on', type: 'date', value: last?.added || today() },
     { name: 'cat', label: 'Kind (sets how long it keeps)', type: 'select', value: '', options: [['', 'Guess from the name'], ...Object.entries(CATS).map(([k, v]) => [k, `${v[0]} (${v[2]} mo)`])] },
     { name: 'note', label: 'Note', placeholder: 'Marinated; 2 lb' },
   ] });
   dayField();
-  // the guess shows under Kind as the name is typed, while Kind is left on Guess from the name
-  const dlg = $$('dialog.sheet').at(-1), name = dlg.querySelector('[name=name]'), kind = dlg.querySelector('[name=cat]');
+  // the kind shows under Kind as the name is typed, while Kind is left on Guess from the name: the one it went in as
+  // last time, or the guess
+  const dlg = $$('dialog.sheet').at(-1), form = dlg.querySelector('form'), name = dlg.querySelector('[name=name]'), kind = dlg.querySelector('[name=cat]');
   const guess = h('small', { class: 'guess', 'aria-live': 'polite', hidden: true });
   kind.after(guess);
-  const showGuess = () => { const k = guessCat(name.value), on = !kind.value && !!name.value.trim(); guess.hidden = !on; guess.textContent = on ? `Guess: ${CATS[k][0]}, ${CATS[k][2]} mo` : ''; };
+  const showGuess = () => {
+    const before = lastKind(name.value), k = before || guessCat(name.value), on = !kind.value && !!name.value.trim();
+    guess.hidden = !on; guess.textContent = on ? `${before ? 'Last time' : 'Guess'}: ${CATS[k][0]}, ${CATS[k][2]} mo` : '';
+  };
   name.addEventListener('input', showGuess); kind.addEventListener('change', showGuess);
+  // Add and another: Add's checks and save, then this sheet again. Add stays the button Enter presses.
+  const add = form.querySelector('button[type=submit]');
+  let again = false, viaMore = false;
+  add.addEventListener('click', () => { if (viaMore) viaMore = false; else again = false; });
+  add.before(h('button', { type: 'button', class: 'btn ghost more', onclick: () => {
+    again = true;
+    if (form.requestSubmit) form.requestSubmit(add); else { viaMore = true; add.click(); }
+  } }, 'Add and another'));
+  if (last) { const said = h('p', { class: 'msg ok added', role: 'status' }); form.prepend(said); setTimeout(() => { said.textContent = last.said; }, 60); }
   const v = await open;
   if (!v || v.__danger || !v.name) return;
-  const { cat } = ledger.put('items', made(v));
-  buzz(50); toast(`${v.name} added: ${SHORT[cat]}, best within ${months(CATS[cat][2])}.`); render();
+  const { cat, added } = ledger.put('items', made(v));
+  const said = `${v.name} added: ${SHORT[cat]}, best within ${months(CATS[cat][2])}.`;
+  buzz(50); render();
+  if (again) return addItem(z, { added, said });
+  toast(said);
 }
 
 async function itemSheet(it) {
@@ -227,6 +261,7 @@ function render() {
     body = z ? renderZone(z) : [h('p', { class: 'crumb' }, h('a', { href: '#' }, '‹ All freezers')), h('p', { class: 'empty' }, wait || (badId ? `"${r.id}" can't be a shelf's id: letters, digits and dashes only.` : 'This sticker isn\'t a shelf yet.')),
       !wait && !badId ? h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn', onclick: fresh(() => zone(r.id) ? render() : editZone(null, null, r.id)) }, 'Make it a shelf')) : null];
   } else body = renderHome();
+  learnNames();   // what this page shows now, before anything in it is taken out
   mount(app, body);
   const st = $('#sync'); st.className = 'sync ' + ledger.state; st.textContent = ledger.statusText();
   if (ledger.demo && !$('.sample-out')) st.after(sampleLink());

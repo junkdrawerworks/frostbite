@@ -7,3 +7,5 @@
 h2 .fz { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; margin: -8px 0; padding: 0; background: none; border: 0; text-align: left; text-transform: inherit; letter-spacing: inherit; line-height: inherit; }
 h2 .fz .t { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 h2 .fz .edit { flex: none; font: 600 15px/1 var(--body); letter-spacing: 0; text-transform: none; color: var(--ink2); text-decoration: underline; }
+/* Put something in, opened again by Add and another: what went in last, over the fields */
+dialog.sheet .added { margin: -4px 0 10px; font-weight: 600; }

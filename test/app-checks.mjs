@@ -47,6 +47,7 @@ export async function appChecks({ page, ctx, base, assert, problems }) {
   await page.click('dialog >> button[type=submit]');
   await page.waitForSelector('.tape >> text=Ice cream bin');
   assert.equal(await page.evaluate(() => !!window.__frostbite.ledger.doc('zones', 'new-bin')), true);
+  await oddKindChecks({ page, assert });
   await moreDue({ page, assert });
   await freezerChecks({ page, assert });
   await connectChecks({ page, ctx, base, assert, problems });
@@ -175,6 +176,25 @@ async function dateChecks({ page, assert }) {
 
 // After a long stock-take, 24 things are due: Eat these first shows six and says how many more, which open in place;
 // and a one-month kind reads "1 month", not "1 months".
+// An item whose kind was typed into the sheet by hand (or left out): Edit offers it as it is, and a Save keeps it.
+async function oddKindChecks({ page, assert }) {
+  await page.evaluate(() => { const { ledger } = window.__frostbite;
+    ledger.put('items', { id: 'odd1', name: 'Mystery tub', zone: 'chest-bottom', qty: 1, added: '2026-11-01', cat: 'icecream' });
+    ledger.put('items', { id: 'odd2', name: 'Unlabelled bag', zone: 'chest-bottom', qty: 1, added: '2026-11-01' });
+    location.hash = '#chest-bottom'; });
+  for (const [name, id, cat, label] of [['Mystery tub', 'odd1', 'icecream', 'icecream (as Anything else, 12 mo)'], ['Unlabelled bag', 'odd2', undefined, 'No kind given (as Anything else, 12 mo)']]) {
+    await page.click(`.row >> text=${name}`);
+    await page.click('dialog[open] >> text=Edit');
+    await page.waitForSelector(`dialog[open] h2 >> text=Edit ${name}`);
+    assert.deepEqual(await page.locator('dialog[open] #f-cat').evaluate(s => [s.value, s.selectedOptions[0].textContent]), [cat ?? '', label], `Edit shows another kind for ${name}`);
+    await page.fill('dialog[open] [name=note]', 'Top of the pile');
+    await page.click('dialog[open] button[type=submit]');
+    await page.waitForFunction(id => window.__frostbite.ledger.doc('items', id).note === 'Top of the pile', id);
+    assert.equal(await page.evaluate(id => window.__frostbite.ledger.doc('items', id).cat, id), cat ?? '', `a note saved on ${name} changed its kind`);
+  }
+  await page.evaluate(() => { const { ledger, render } = window.__frostbite; ledger.del('items', 'odd1'); ledger.del('items', 'odd2'); render(); });
+}
+
 async function moreDue({ page, assert }) {
   await page.evaluate(() => {
     const { ledger } = window.__frostbite;

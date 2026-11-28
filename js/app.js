@@ -116,13 +116,19 @@ async function itemSheet(it) {
   buzz(40); toast(it.qty > 1 ? `${it.qty - 1} left.` : 'Gone.'); render();
 }
 
+// A kind Frostbite doesn't know (typed into the sheet by hand, or none at all) is offered as it is and kept on Save,
+// rather than the list's first kind, Ground meat at 4 months, taking its place.
+const kinds = cat => {
+  const all = Object.entries(CATS).map(([k, v]) => [k, `${v[0]} (${v[2]} mo)`]);
+  return CATS[cat] ? all : [...all, [cat ?? '', `${cat || 'No kind given'} (as Anything else, ${CATS.other[2]} mo)`]];
+};
 async function editItem(it) {
   const made = v => ({ ...it, name: v.name, qty: Math.max(1, parseInt(v.qty, 10) || 1), added: v.added, cat: v.cat, keep: Number(v.keep) >= 1 ? Number(v.keep) : null, zone: v.zone, note: v.note });
   const open = sheet({ title: 'Edit ' + it.name, danger: 'Delete', check: v => refusedLine(made(v)), fields: [
     { name: 'name', label: 'What', value: it.name, required: true },
     { name: 'qty', label: 'How many', type: 'number', value: it.qty || 1, inputmode: 'numeric' },
     { name: 'added', label: 'Frozen on', type: 'date', value: it.added },
-    { name: 'cat', label: 'Kind', type: 'select', value: it.cat, options: Object.entries(CATS).map(([k, v]) => [k, `${v[0]} (${v[2]} mo)`]) },
+    { name: 'cat', label: 'Kind', type: 'select', value: it.cat ?? '', options: kinds(it.cat) },
     { name: 'keep', label: 'Best within (months), if not the usual', type: 'number', value: it.keep > 0 ? it.keep : '', inputmode: 'numeric', min: 1 },
     { name: 'zone', label: 'Shelf', type: 'select', value: it.zone, options: zones().map(z => [z.id, placeOf(z.id)]) },
     { name: 'note', label: 'Note', value: it.note },

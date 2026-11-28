@@ -1,5 +1,5 @@
 /* Frostbite: ice blue. */
-:root { --accent: #2C7BB6; --accent-ink: #F2F9FF; --tape: #CFE6F7; --tape-ink: #0D2F4A; --tape-edge: #8DB9DA; }
+:root { --accent: #2A75AD; --accent-ink: #F2F9FF; --tape: #CFE6F7; --tape-ink: #0D2F4A; --tape-edge: #8DB9DA; }
 @media (prefers-color-scheme: dark) { :root { --accent: #8CC4EC; --accent-ink: #0C2236; --tape: #2C5A80; --tape-ink: #EAF5FF; --tape-edge: #173A57; } }
 .small { font-size: 14px; }
 .due .more { margin: -6px 0 14px; } .due .more .linkish { min-height: 44px; padding: 0 2px; }

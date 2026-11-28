@@ -66,10 +66,16 @@ def status(it, today):
     return state, days / (keep * 30.44), m, keep, days
 
 RANK = {'past': 0, 'soon': 1, 'ok': 2}
+def until_past(it, today):
+    """Days until it's past its best (status() says past), or None beyond two months."""
+    for n in range(1, 63):
+        if status(it, today + datetime.timedelta(days=n))[0] == 'past': return n
+    return None
+
 def due(zones, items, today):
     """What's past its best or to use soon, in the app's order (food.js byTime): past best, then use soon; in each,
     furthest through its time, then the one frozen longer ago, then by name. Rows of (name, shelf, state, months, keep,
-    days)."""
+    days, days until past best)."""
     zone = {z.get('id'): z for z in zones}
     rows = []
     for it in items:
@@ -80,7 +86,7 @@ def due(zones, items, today):
             if s is None or s[0] == 'ok' or s[4] < 0: continue   # a day still to come is a typo: Frostbite lists it nowhere
             state, frac, m, keep, days = s
             where = str(zone.get(it.get('zone'), {}).get('name') or '')
-            rows.append(((RANK[state], -frac, -days, name.lower(), str(it.get('id', ''))), (name, where, state, m, keep, days)))
+            rows.append(((RANK[state], -frac, -days, name.lower(), str(it.get('id', ''))), (name, where, state, m, keep, days, until_past(it, today))))
         except Exception:
             continue
     return [r for k, r in sorted(rows, key=lambda r: r[0])]
@@ -92,6 +98,12 @@ def months_text(m):
     if m < 24: return f'{m} mo'
     if m % 12 and m < 120: t = (20 * m + 12) // 24; return f'{t // 10}.{t % 10} yr'   # tenths, halves up, as toFixed
     return f'{(m + 6) // 12} yr'
+
+def left_text(m, keep, until):
+    """How long until it's past its best: months while more than one is left, then days or weeks as the app counts
+    them ('9 days left', '3 wk left'), not a last '1 mo left' that can be a day (bacon on day 29 of its month)."""
+    if keep - m > 1 or until is None: return months_text(keep - m) + ' left'
+    return '1 day left' if until == 1 else f'{until} days left' if until < 14 else f'{(2 * until + 7) // 14} wk left'
 
 def age_text(days, m):
     """How long it's been in, as the app's rows say it: '3 wk', '10 mo', '2 yr'."""
@@ -109,12 +121,12 @@ def wrap(text, width, first):
 
 def eat_first(zones, items, n=3, width=32, today=None):
     """The slip's lines from what read() gave: the n furthest through their time, or [] when nothing is close. Each is
-    '- <name>' then '  <shelf>: <how long in>, <PAST BEST or N mo left>', and only the name or the shelf ever wraps."""
+    '- <name>' then '  <shelf>: <how long in>, <PAST BEST or how long left>', and only the name or the shelf ever wraps."""
     rows = due(zones, items, today or datetime.date.today())
     if not rows: return []
     out = ['FREEZER: EAT FIRST']
-    for name, where, state, m, keep, days in rows[:n]:
-        tail = f'{age_text(days, m)}, {"PAST BEST" if state == "past" else months_text(keep - m) + " left"}'.replace(' ', NB)
+    for name, where, state, m, keep, days, until in rows[:n]:
+        tail = f'{age_text(days, m)}, {"PAST BEST" if state == "past" else left_text(m, keep, until)}'.replace(' ', NB)
         out += wrap(glue(name), width, '- ') + wrap(f'{glue(where)}: {tail}' if where.strip() else tail, width, '  ')
     return out
 

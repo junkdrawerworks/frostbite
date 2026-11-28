@@ -26,7 +26,7 @@ def ledger(url, key, coll, timeout=20):
     with urllib.request.urlopen(req, timeout=timeout) as r:   # urllib follows Google's redirect as a GET
         j = json.load(r)
     if not j.get('ok'): raise RuntimeError(j.get('error') or 'it said no')
-    return [d for d in j['docs'] if not d.get('_deleted')]
+    return [d for d in j['docs'] if isinstance(d, dict) and not d.get('_deleted')]   # a row typed as a list isn't a record
 
 def read(url, key, deadline=DEADLINE):
     """The shelves, the food and the freezers (for an Empty by day), from the ledger, within the deadline; raises on any
@@ -79,7 +79,10 @@ def due(zones, items, today, everything=()):
     """What's past its best or to use soon, in the app's order (food.js byTime): past best, then use soon; in each,
     furthest through its time, then the one frozen longer ago, then by name; then, from the shelves in `everything` (a
     freezer to empty), the rest in the same order. Rows of (name, shelf, state, months, keep, days, days until past best)."""
-    zone = {z.get('id'): z for z in zones}
+    zone = {}
+    for z in zones:
+        try: zone[z.get('id')] = z   # a shelf that isn't a record, or whose id is a list, names no line's shelf
+        except Exception: continue
     rows = []
     for it in items:
         try:   # one odd record (no date, a date typed by hand, no name) is left off, not the whole section
@@ -128,17 +131,26 @@ def empty_by(freezers, zones, items, today):
     counting everything in every freezer with that day (as many as each says), soonest first; and the shelves in them."""
     days, shelves = {}, set()
     for f in freezers:
-        d = day_of(f.get('emptyBy')) if f.get('emptyBy') else None
-        if d is None: continue
-        mine = {z.get('id') for z in zones if z.get('freezer') == f.get('id')}
-        shelves |= mine
-        n = 0
-        for it in items:
-            if it.get('zone') not in mine: continue
-            try: q = int(float(it.get('qty') or 1))
-            except (TypeError, ValueError): q = 1
-            n += q if q > 0 else 1
-        days[d] = days.get(d, 0) + n
+        try:   # one odd record (an id or a shelf typed in the sheet as a list, not a record at all) leaves only itself off
+            d = day_of(f.get('emptyBy')) if f.get('emptyBy') else None
+            if d is None: continue
+            mine = set()
+            for z in zones:
+                try:
+                    if z.get('freezer') == f.get('id'): mine.add(z.get('id'))
+                except Exception: continue
+            n = 0
+            for it in items:
+                try:
+                    if it.get('zone') not in mine: continue
+                    try: q = int(float(it.get('qty') or 1))
+                    except (TypeError, ValueError, OverflowError): q = 1
+                    n += q if q > 0 else 1
+                except Exception: continue
+            shelves |= mine
+            days[d] = days.get(d, 0) + n
+        except Exception:
+            continue
     lines = [f'FREEZER: {n} LEFT BY {MON[d.month - 1]} {d.day}' + ('' if abs((d - today).days) < 330 else f' {d.year}') for d, n in sorted(days.items())]
     return lines, shelves
 

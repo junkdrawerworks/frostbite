@@ -35,3 +35,27 @@ test("a freezer to empty by a day says what's left in the home page's words; an 
   };
   assert.deepEqual(look(reader(data), now), [{ text: 'Chest freezer: empty by Mar\u00a08. 4\u00a0things left, 15\u00a0weeks: about 1\u00a0every 3\u00a0weeks.', href: './' }]);
 });
+
+test("Find anything is Frostbite's own search: the name and the note, in Eat these first's order, with freezer and shelf", async () => {
+  const { things } = await import('../js/attention.js');
+  const { found } = await import('../js/kit/find.js');
+  const { status, byTime } = await import('../js/food.js');
+  const all = things(sample, now);
+  assert.equal(all.length, SAMPLE['frostbite.items'].length);
+  assert.deepEqual(all.find(t => t.name.startsWith('Chicken')), { name: 'Chicken thighs × 3', where: 'Chest freezer · Top basket', href: '#chest-basket', texts: ['Chicken thighs', undefined] });
+  // what Switchboard finds is what Frostbite's box finds, in the same order (app.js findFood)
+  const items = SAMPLE['frostbite.items'], zones = new Map(SAMPLE['frostbite.zones'].map(z => [z.id, z]));
+  for (const q of ['chi', 'quart', 'Pork shoulder', 'pizza dough', 'turkey  chili', 'zzz', '']) {
+    const own = items.filter(i => found(q, i.name, i.note)).map(i => ({ i, s: status(i, now) })).sort(byTime).map(x => x.i.name);
+    assert.deepEqual(all.filter(t => found(q, ...t.texts)).map(t => t.name.replace(/ × \d+$/, '')), own, q);
+  }
+  assert.equal(all.find(t => t.name.startsWith('Turkey chili')).where, 'Chest freezer · ' + zones.get('chest-bottom').name);
+  assert.deepEqual(things(reader({ items: [{ id: 'x', name: 'Stray', added: '2026-11-01' }] }), now), [{ name: 'Stray', where: '', href: './', texts: ['Stray', undefined] }], 'a thing on no shelf');
+});
+
+test('Check a tag: a shelf sticker names the shelf and its freezer', async () => {
+  const { tags } = await import('../js/attention.js');
+  assert.deepEqual(tags(sample)['chest-basket'], { name: 'Top basket', where: 'Chest freezer' });
+  assert.deepEqual(Object.keys(tags(sample)).sort(), ['chest-basket', 'chest-bottom', 'kitchen-bin', 'kitchen-door']);
+  assert.deepEqual(tags(reader({})), {});
+});

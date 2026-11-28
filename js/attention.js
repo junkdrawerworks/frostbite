@@ -1,8 +1,9 @@
 // What Switchboard's front page says about Frostbite. Switchboard imports this file from frostbite.junkdrawer.works and
 // hands it the records it has read from the ledger (read only, with the key it holds), so its lines follow Frostbite's
-// own rules in food.js. No DOM and no ledger here: unit-tested in test/attention.test.mjs.
+// own rules in food.js, its search's words and order, and the names of its shelves. No DOM and no ledger here:
+// unit-tested in test/attention.test.mjs.
 // read(coll): that collection's records, deleted ones left out. A link is relative to Frostbite's address.
-import { status, emptyBy } from './food.js';
+import { status, byTime, emptyBy } from './food.js';
 
 export const COLLS = ['freezers', 'zones', 'items'];
 
@@ -22,4 +23,20 @@ export function look(read, now = new Date()) {
     if (e) out.push({ text: `${f.name}: ${e.head} ${e.text}`, href: './' });
   }
   return out;
+}
+
+// Find anything: every thing in every freezer, in Eat these first's order as Frostbite's own search lists them, each
+// with its freezer and shelf ('Chest freezer · Top basket'), opening its shelf. texts: what Frostbite's search looks in
+// (the name and the note), which Switchboard matches with the kit's find.js, as Frostbite does.
+export function things(read, now = new Date()) {
+  const zones = new Map(read('zones').map(z => [z.id, z])), freezers = new Map(read('freezers').map(f => [f.id, f]));
+  const place = id => { const z = zones.get(id); return [freezers.get(z?.freezer)?.name, z?.name].filter(Boolean).join(' \u00b7 '); };
+  return read('items').map(i => ({ i, s: status(i, now) })).sort(byTime).map(({ i }) => ({
+    name: String(i.name ?? '') + (i.qty > 1 ? ` \u00d7 ${i.qty}` : ''), where: place(i.zone), href: i.zone ? '#' + i.zone : './', texts: [i.name, i.note] }));
+}
+
+// Check a tag: what each sticker is for, { id: { name, where } }. A shelf's sticker: the shelf, in its freezer.
+export function tags(read) {
+  const freezers = new Map(read('freezers').map(f => [f.id, f]));
+  return Object.fromEntries(read('zones').map(z => [z.id, { name: String(z.name ?? z.id), where: freezers.get(z.freezer)?.name || '' }]));
 }

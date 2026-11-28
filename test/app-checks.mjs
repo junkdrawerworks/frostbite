@@ -210,6 +210,18 @@ async function moreDue({ page, assert }) {
   assert.equal(await page.locator('.due .more').count(), 0);
   assert.equal(await page.evaluate(() => document.activeElement === document.querySelectorAll('.due .row')[6]), true, 'focus on the first of the rest');
   assert.ok(due > 24);
+  // a shelf opened from below the whole list, and Back: the list is still open and the page where it was
+  await page.locator('a.row', { hasText: 'Bottom, left' }).scrollIntoViewIfNeeded();
+  const before = await page.evaluate(() => scrollY);
+  assert.ok(before > 300, `the shelf is at the top of the page (scrollY ${before})`);
+  await page.click('a.row >> text=Bottom, left');
+  await page.waitForSelector('.tape >> text=Bottom, left');
+  await page.goBack();
+  await page.waitForSelector('.due');
+  await page.waitForTimeout(250);
+  assert.equal(await page.locator('.due .row').count(), 24, 'Back closed the list of what\'s due');
+  const after = await page.evaluate(() => scrollY);
+  assert.ok(Math.abs(after - before) <= 2, `Back landed at scrollY ${after}, not ${before}`);
   await page.evaluate(() => { location.hash = '#kitchen-door'; });
   await page.click('.row >> text=Bacon');
   await page.waitForSelector('dialog >> text=Bacon: best within 1 month. 1 month to go.');

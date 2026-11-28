@@ -45,7 +45,7 @@ function itemRow(it, showPlace = false) {
     s.state !== 'ok' ? h('span', { class: 'chip ' + CHIP[s.state][0] }, CHIP[s.state][1]) : h('span', { class: 'meta' }, s.left > 0 ? `${s.left} mo left` : '')));
 }
 
-// Eat these first shows six; 'and 18 more due' opens the rest in place (until the page goes elsewhere).
+// Eat these first shows six; 'and 18 more due' opens the rest in place (until the app is opened again, so Back lands where it was).
 let allDue = false;
 function renderHome() {
   const due = useFirst(items(), Infinity), first = allDue ? due : due.slice(0, 6), wait = ledger.notReady('freezers', 'zones');
@@ -210,7 +210,7 @@ function render() {
   if (ledger.demo && !$('.sample-out')) st.after(sampleLink());
   document.title = r.view === 'item' && zone(r.id) ? `${zone(r.id).name} · Frostbite` : 'Frostbite';
 }
-onRoute(() => { allDue = false; render(); });
+onRoute(render);
 ledger.on(() => { const st = $('#sync'); if (st) { st.className = 'sync ' + ledger.state; st.textContent = ledger.statusText(); } });
 render();
 ledger.keepUp(COLLS, render);

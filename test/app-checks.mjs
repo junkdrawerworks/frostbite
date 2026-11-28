@@ -51,6 +51,7 @@ export async function appChecks({ page, ctx, base, assert, problems }) {
   await freezerChecks({ page, assert });
   await connectChecks({ page, ctx, base, assert, problems });
   await secondDevice({ ctx, base, assert });
+  await freezerCatchUp({ ctx, base, assert });
   // Back from a shelf 40 rows down lands where the list was
   const { backKeepsPlace } = await import('./kit-checks.mjs');
   // every link, button and card header on the sample's screens is a 44 px target
@@ -220,6 +221,30 @@ async function freezerChecks({ page, assert }) {
   await page.click('dialog[open] >> button[type=submit]');
   await page.waitForFunction(() => !document.querySelector('h2 .fz')?.textContent.includes('chset') && ![...document.querySelectorAll('h2 .fz')].some(b => b.textContent.includes('chset')));
   assert.deepEqual(await page.evaluate(() => [window.__frostbite.ledger.doc('freezers', 'typo'), window.__frostbite.ledger.doc('zones', 'typo-top')]), [null, null]);
+}
+
+// A phone that listed a while ago: another device has since put something on the freezer's only shelf. The freezer's
+// heading asks the ledger first, so Delete sees the food and won't take the shelf with it.
+async function freezerCatchUp({ ctx, base, assert }) {
+  const { DemoLedger } = await import(new URL('../js/kit/ledger.js', import.meta.url));
+  const google = new DemoLedger({ 'frostbite.freezers': [{ id: 'chest', name: 'Chest freezer' }], 'frostbite.zones': [{ id: 'chest-top', name: 'Top basket', freezer: 'chest', order: 1 }] });
+  const phone = await ctx.browser().newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+  try {
+    await phone.route('https://script.google.com/**', route => route.fulfill({ contentType: 'application/json', body: JSON.stringify(google.handle(JSON.parse(route.request().postData() || '{}'))) }));
+    await phone.addInitScript(() => { try { localStorage.getItem('frostbite.ledger') || localStorage.setItem('frostbite.ledger',
+      JSON.stringify({ url: 'https://script.google.com/macros/s/AKfyTEST/exec', key: 'k'.repeat(40) })); } catch {} });
+    const p = await phone.newPage();
+    await p.goto(base);
+    await p.waitForSelector('a.row >> text=empty');
+    google.handle({ op: 'put', app: 'frostbite', coll: 'items', id: 'k3m9pq', doc: { name: 'Beef stew', zone: 'chest-top', qty: 1, added: '2026-11-20', cat: 'soup' } });
+    await p.evaluate(() => { window.__frostbite.ledger.listedAt = Date.now() - 60000; });   // the last list over 30 s ago
+    await p.click('h2 .fz >> text=Chest freezer');
+    await p.waitForSelector('dialog[open] h2 >> text=Chest freezer');
+    await p.click('dialog[open] >> text=Delete');
+    await p.waitForSelector(".toast.show >> text=Move or use up what's in its shelves first.", { timeout: 4000 });
+    assert.equal(await p.locator('dialog[open]').count(), 0, 'Delete asked to take a shelf with food in it');
+    assert.ok(google.store['frostbite.zones']['chest-top'] && !google.store['frostbite.zones']['chest-top']._deleted, 'the shelf with the stew went');
+  } finally { await phone.close(); }
 }
 
 // The laptop, connected while Google takes 3 s to answer its first list (a cold start), with the phone's freezer on the

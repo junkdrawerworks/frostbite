@@ -109,16 +109,41 @@ async function addItem(z) {
   buzz(50); toast(`${v.name} added: ${SHORT[cat]}, best within ${months(CATS[cat][2])}.`); render();
 }
 
+// The last one of something (one left, and nothing else in the freezers by that name) can go on the shopping list as
+// it's used up: an entry in Larder's list (larder.queue), which Home Assistant picks up by its words within five
+// minutes, sent with this app's other writes. It has no item (it isn't one of Larder's shelves or jars). The tick is
+// remembered per name on this device (frostbite.shop; the sample keeps it only while it's open).
+const fold = name => String(name || '').trim().toLowerCase();
+const SHOP = 'frostbite.shop';
+let shopHere = {};
+const shopNames = () => { if (demo) return shopHere; try { return JSON.parse(localStorage.getItem(SHOP) || '{}') || {}; } catch { return {}; } };
+function rememberShop(name, on) {
+  const all = { ...shopNames() };
+  if (on) all[fold(name)] = true; else delete all[fold(name)];
+  if (demo) shopHere = all; else try { localStorage.setItem(SHOP, JSON.stringify(all)); } catch {}
+}
+const lastOne = it => (it.qty || 1) <= 1 && !items().some(i => i.id !== it.id && fold(i.name) === fold(it.name));
+function onShoppingList(name) {
+  const now = Date.now(), doc = { id: 'f' + newId(6), text: String(name).trim(), why: 'out', from: 'frostbite', at: now, synced: false };
+  if (!doc.text || refusal(doc)) return false;
+  ledger.queue({ op: 'put', app: 'larder', coll: 'queue', id: doc.id, doc: { ...doc, _updated: now } });
+  return true;
+}
+
 async function itemSheet(it) {
-  const s = status(it);
+  const s = status(it), last = lastOne(it);
+  const box = last ? h('input', { type: 'checkbox', name: 'shop', checked: !!shopNames()[fold(it.name)] }) : null;
   const v = await sheet({ title: it.name, ok: it.qty > 1 ? 'Took one out' : 'Used it up', other: 'Edit',
     body: h('div', {}, h('p', {}, `${it.qty || 1} in ${placeOf(it.zone)}. ${frozenOn(it.added)}`),
       h('p', { class: 'muted' }, `${(CATS[it.cat] || CATS.other)[0]}: best within ${months(s.keep)}. ${s.state === 'past' ? 'Past its best: eat it soon.' : s.state === 'soon' ? 'Use it soon.' : `${months(s.left)} to go.`}`),
-      it.note ? h('p', {}, it.note) : null) });
+      it.note ? h('p', {}, it.note) : null,
+      box ? h('label', { class: 'pick shop' }, box, h('span', {}, 'Put it on the shopping list')) : null) });
   if (!v) return;
   if (v.__other) return editItem(it);
+  const listed = !!box?.checked && onShoppingList(it.name);
+  if (box) rememberShop(it.name, box.checked);
   if ((it.qty || 1) > 1) ledger.put('items', { ...it, qty: it.qty - 1 }); else ledger.del('items', it.id);
-  buzz(40); toast(it.qty > 1 ? `${it.qty - 1} left.` : 'Gone.'); render();
+  buzz(40); toast(it.qty > 1 ? `${it.qty - 1} left.` : listed ? 'Gone, and on the shopping list. Home Assistant picks it up within five minutes.' : 'Gone.'); render();
 }
 
 // A kind Frostbite doesn't know (typed into the sheet by hand, or none at all) is offered as it is and kept on Save,

@@ -5,7 +5,7 @@
 **What's in the freezer and how long it's been there: a sticker on each shelf or bin, tapped to add what goes in and take out what you use.** Each item knows when it was frozen and what kind of food it is, which gives FoodSafety.gov's months for quality. The oldest come up first, here and on a printed morning slip.
 
 <p align="center">
-  <img src="docs/phone-home.png" width="250" alt="Eat these first, then each freezer's shelves.">
+  <img src="docs/phone-home.png" width="250" alt="The Do I have box, Eat these first, then each freezer's shelves.">
   <img src="docs/phone-zone.png" width="250" alt="A shelf: what's in it and how long it's been there.">
 </p>
 

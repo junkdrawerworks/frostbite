@@ -42,7 +42,7 @@ export const SHORT = {
 // at all ("hamburger buns", "pork dumplings", "chopped spinach", "ground coffee"), then nuggets, prosciutto, sausage,
 // bacon and ham (the chart's own rows for them cover their cooked kinds: "fully cooked sausage" is sausage, 1 to 2
 // months, not cooked meat's 6), then cooked or left over, then the other meats, a whole bird before its pieces.
-// test/food.test.mjs holds 293 freezer names, each with its chart row.
+// test/food.test.mjs holds 299 freezer names, each with its chart row.
 const W = words => new RegExp(`\\b(?:${words})\\b`);
 const MEATY = W("beef|pork|lamb|veal|venison|bison|elk|goat|chicken|turkey|duck|sausages?|bacon|hams?|steaks?|chops?|ribs?|brisket|roast|hot ?dogs?|corn dogs?|franks?|meats?|meatballs?|(ham|cheese)?burgers?|chuck|sirloin|kielbasa|chorizo|pepperoni");
 const COOKED_MEAT = 'chicken|turkey|pork|beef|brisket|duck|lamb|ribs|steaks?|meat';
@@ -53,6 +53,9 @@ const GUESS = [
   [W('(pumpkin|pecan) pies?'), 'pie'],
   [W("casseroles?|lasagnas?|lasagne|enchiladas?|bakes?|baked ziti|ziti|quiches?|pot pies?|shepherd'?s pies?|cottage pies?|mac (and|&|n) cheese|macaroni (and|&) cheese|stuffed (shells|peppers|cabbage)|manicotti|moussaka|stratas?|frittatas?"), 'casserole'],
   [/\bpizzas?\b(?! (dough|crust)s?\b)/, 'pizza'],
+  // sliced turkey, chicken or roast beef is the deli's: the chart's luncheon meat, opened or deli sliced, 1 to 2 months
+  // (raw slices for a stir fry would keep longer; the shorter time only warns sooner, and Kind can say otherwise)
+  [W('sliced (smoked |roast(ed)? |oven roasted |honey )?(turkey|chicken|roast beef)( breasts?)?|(turkey|chicken|roast beef)( breast)? slices'), 'sausage'],
   [W(`tikka|masala|korma|vindaloo|butter chicken|stroganoff|alfredo|(chicken|veal|eggplant) parm(esan|igiana)?|fajitas?|shawarma|gyros?|meatloaf|taco meat|tacos|carnitas|barbacoa|birria|sloppy joes?|teriyaki|kung pao|general tso'?s?|orange chicken|sesame chicken|lemon chicken|jerk|beef (and|&|n) broccoli|(chicken|pork|beef|shrimp) fried rice|swedish meatballs|rotisserie|(shredded|pulled|grilled|fried|smoked|roasted|roast|bbq|barbecued?|braised|baked) (${COOKED_MEAT})|(chicken|turkey|beef|pork|steak|sausage|ham) (and|&|n|with) (rice|potatoes|veggies|vegetables|broccoli|noodles|gravy|beans|peppers)`), 'leftovers'],
   [W('pollock|ocean perch|perch|rockfish|sea trout|redfish'), 'leanfish2'],
   [W('salmon|lox|tuna|ahi|mackerel|bluefish|catfish|mullet|sardines?|herring|anchov(y|ies)|trout|black cod|sablefish'), 'fattyfish'],

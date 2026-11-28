@@ -41,7 +41,8 @@ const N = [
     'Osso buco', 'Venison steaks'], ['steak'], 'Fresh beef, veal, lamb, pork: steaks, chops, roasts', [4, 12]),
   ...G(['Bacon', 'Thick-cut bacon', 'Turkey bacon'], ['bacon'], 'Bacon', [1, 1]),
   ...G(['Italian sausage', 'Breakfast sausage links', 'Bratwurst', 'Kielbasa', 'Chorizo', 'Hot dogs', 'Beef franks', 'Andouille', 'Pepperoni',
-    'Salami', 'Deli turkey', 'Bologna', 'Lunch meat', 'Summer sausage', 'Chicken sausage', 'Sausage patties'], ['sausage'], 'Hot dogs / luncheon meat / sausage', [1, 2]),
+    'Salami', 'Deli turkey', 'Bologna', 'Lunch meat', 'Summer sausage', 'Chicken sausage', 'Sausage patties',
+    'Sliced turkey', 'Sliced chicken', 'Sliced turkey breast', 'Turkey slices', 'Sliced roast beef', 'Sliced smoked turkey'], ['sausage'], 'Hot dogs / luncheon meat (opened or deli sliced) / sausage', [1, 2]),
   ...G(['Spiral ham', 'Ham steak', 'Sliced ham'], ['ham'], 'Ham, cooked, store-wrapped', [1, 2]),
   ...G(['Prosciutto', 'Country ham'], ['prosciutto'], 'Prosciutto, Parma or Serrano ham, cut; country ham, cooked', [1, 1]),
   ...G(['Whole chicken', 'Whole turkey', 'Turkey', '14 lb turkey', 'Butterball turkey', 'Thanksgiving turkey', 'Roaster chicken', 'Cornish hens'], ['whole'], 'Chicken or turkey, whole', [12, 12]),
@@ -79,8 +80,8 @@ const N = [
     'Birthday cake', 'Veggie burgers', 'Tofu', 'Cooked rice', 'Applesauce', 'Orange juice concentrate', 'Whipped topping', 'Breast milk',
     'Ice packs', 'Raw dog food', 'Egg whites'], ['other'], '(not on the chart)', null),
 ];
-test('guesses the kind of 293 freezer names, none longer than the chart', () => {
-  assert.equal(N.length, 293);
+test('guesses the kind of 299 freezer names, none longer than the chart', () => {
+  assert.equal(N.length, 299);
   const wrong = N.filter(([name, ok]) => !ok.includes(guessCat(name))).map(([name, ok]) => `${name}: ${guessCat(name)}, not ${ok.join(' or ')}`);
   assert.deepEqual(wrong, []);
   const longer = N.filter(([name, , , m]) => m && CATS[guessCat(name)][2] > m[1]).map(([name, , row]) => `${name}: ${row}`);

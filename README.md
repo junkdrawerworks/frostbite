@@ -32,6 +32,7 @@ GitHub Pages serves it from `main`, `/ (root)`, at its own address (`CNAME`).
 
 - `js/app.js`: the app.
 - `js/food.js`: the months per kind of food and the name guesser, unit-tested.
+- `js/sample.js`: the made-up kitchen freezer and chest freezer for the sample (`?demo`).
 - `dispatch/frostbite_slip.py`: lines for a printer.
 - `js/kit/`, `css/kit.css`: the tag apps' shared kit (ledger client, Web NFC, small UI helpers).
 - `fonts/`: Barlow, Barlow Condensed and JetBrains Mono (SIL Open Font License), served from here so nothing loads from elsewhere.

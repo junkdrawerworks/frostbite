@@ -121,13 +121,16 @@ def wrap(text, width, first):
 
 def eat_first(zones, items, n=3, width=32, today=None):
     """The slip's lines from what read() gave: the n furthest through their time, or [] when nothing is close. Each is
-    '- <name>' then '  <shelf>: <how long in>, <PAST BEST or how long left>', and only the name or the shelf ever wraps."""
+    '- <name>' then '  <shelf>: <how long in> in, <PAST BEST or how long left>' ("Door: 3 wk in, 8 days left": the
+    "in" keeps it from reading as three weeks and eight days left). When that doesn't fit, the times go whole on the
+    row under the shelf's name; only the name or the shelf ever wraps."""
     rows = due(zones, items, today or datetime.date.today())
     if not rows: return []
     out = ['FREEZER: EAT FIRST']
     for name, where, state, m, keep, days, until in rows[:n]:
-        tail = f'{age_text(days, m)}, {"PAST BEST" if state == "past" else left_text(m, keep, until)}'.replace(' ', NB)
-        out += wrap(glue(name), width, '- ') + wrap(f'{glue(where)}: {tail}' if where.strip() else tail, width, '  ')
+        tail = f'{age_text(days, m)} in, {"PAST BEST" if state == "past" else left_text(m, keep, until)}'.replace(' ', NB)
+        line = f'  {glue(where)}: {tail}' if where.strip() else '  ' + tail
+        out += wrap(glue(name), width, '- ') + ([line.replace(NB, ' ')] if len(line) <= width else wrap(glue(where) + ':', width, '  ') + ['  ' + tail.replace(NB, ' ')])
     return out
 
 def use_first_lines(url, key, n=3, width=32, today=None, deadline=DEADLINE):

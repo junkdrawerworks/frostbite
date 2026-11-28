@@ -4,6 +4,7 @@ import { $, $$, h, mount, toast, sheet, confirmSheet, route, go, dayText, ageTex
 import { Ledger, watchConnectLinks, refusal, refusedLine, STILL_LOADING } from './kit/ledger.js';
 import { tagUrl, uniqueSlug, newId } from './kit/tags.js';
 import { nfcPanel } from './kit/panel.js';
+import { found } from './kit/find.js';
 import { CATS, SHORT, guessCat, status, useFirst, byTime } from './food.js';
 import { SAMPLE } from './sample.js';
 
@@ -45,11 +46,27 @@ function itemRow(it, showPlace = false) {
     s.state !== 'ok' ? h('span', { class: 'chip ' + CHIP[s.state][0] }, CHIP[s.state][1]) : h('span', { class: 'meta' }, s.left > 0 ? `${s.left} mo left` : '')));
 }
 
+// Do I have…: while something is typed, the home page is the food it finds in every freezer, by name or note (the kit's
+// search, as Larder's), in Eat these first's order, each with its freezer and shelf; emptied, the home page as it was.
+// It stays typed while the app is open, so a thing tapped and taken out comes back to the same answers.
+let query = '';
+const findFood = q => items().filter(i => found(q, i.name, i.note)).map(i => ({ i, s: status(i) })).sort(byTime).map(x => x.i);
 // Eat these first shows six; 'and 18 more due' opens the rest in place (until the app is opened again, so Back lands where it was).
 let allDue = false;
 function renderHome() {
   const due = useFirst(items(), Infinity), first = allDue ? due : due.slice(0, 6), wait = ledger.notReady('freezers', 'zones');
   const more = () => { allDue = true; render(); $$('.due .row')[6]?.focus(); };
+  const hits = h('ul', { class: 'list found' }), home = h('div', { class: 'home' }, homeParts(due, first, wait, more));
+  const show = () => {
+    const q = query.trim(), list = q ? findFood(q) : [];
+    home.hidden = !!q; hits.hidden = !q;
+    mount(hits, !q ? [] : list.length ? list.map(i => itemRow(i, true)) : h('li', { class: 'empty' }, `No "${q}" in any freezer.`));
+  };
+  const search = items().length || query ? h('input', { class: 'search', type: 'search', placeholder: 'Do I have…', value: query, 'aria-label': 'Search the freezers', oninput: e => { query = e.target.value; show(); } }) : null;
+  show();
+  return [search, hits, home];
+}
+function homeParts(due, first, wait, more) {
   return [
     due.length ? h('section', { class: 'due' }, h('h2', {}, 'Eat these first'), h('ul', { class: 'list' }, first.map(x => itemRow(x.i, true))),
       due.length > first.length ? h('p', { class: 'more' }, h('button', { type: 'button', class: 'linkish', onclick: more }, `and ${due.length - first.length} more due`)) : null) : null,

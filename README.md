@@ -12,6 +12,7 @@
 ## How it works
 
 - **Shelves, not items.** Stickers go on bins and shelf fronts inside the freezer; items are typed in when they go in.
+- **Do I have…?** The box on the home page finds food in every freezer by its name or note, with its freezer and shelf.
 - **Quality, not safety.** Food kept frozen at 0 °F stays safe. The months are when flavour and texture start to go.
 - **A morning slip.** `dispatch/frostbite_slip.py` prints the three to eat first on a 58 mm thermal printer.
 - **Switchboard.** Records live in your Switchboard ledger (a Google Sheet you own), so they follow you between the phone and the laptop. Connect from [tag.junkdrawer.works](https://tag.junkdrawer.works/).

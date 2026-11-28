@@ -50,6 +50,7 @@ export async function appChecks({ page, ctx, base, assert, problems }) {
   await oddKindChecks({ page, assert });
   await moreDue({ page, assert });
   await freezerChecks({ page, assert });
+  await searchChecks({ page, base, assert });
   await connectChecks({ page, ctx, base, assert, problems });
   await secondDevice({ ctx, base, assert });
   await freezerCatchUp({ ctx, base, assert });
@@ -253,6 +254,43 @@ async function freezerChecks({ page, assert }) {
   await page.click('dialog[open] >> button[type=submit]');
   await page.waitForFunction(() => !document.querySelector('h2 .fz')?.textContent.includes('chset') && ![...document.querySelectorAll('h2 .fz')].some(b => b.textContent.includes('chset')));
   assert.deepEqual(await page.evaluate(() => [window.__frostbite.ledger.doc('freezers', 'typo'), window.__frostbite.ledger.doc('zones', 'typo-top')]), [null, null]);
+}
+
+// Do I have… (the sample, on 26 Nov 2026): every freezer's food by name or note, in Eat these first's order, each with
+// its freezer and shelf; a phone's curly apostrophe finds a straight one; nothing found says so; a thing taken out from
+// the answers leaves them as they were typed, and an emptied box shows the home page again.
+async function searchChecks({ page, base, assert }) {
+  await page.goto('about:blank');
+  await page.goto(base + '?demo');
+  await page.waitForSelector('h2 >> text=Eat these first');
+  await page.evaluate(() => { const { ledger, render } = window.__frostbite;
+    ledger.put('items', { id: 'lasagna', name: 'Mom’s lasagna', zone: 'kitchen-bin', qty: 1, added: '2026-11-10', cat: 'casserole', note: 'For the snow day' }); render(); });
+  const rows = () => page.locator('.found .row').evaluateAll(rs => rs.map(r => [r.querySelector('.t').textContent, r.querySelector('.s').textContent, (r.querySelector('.chip') || r.querySelector('.meta'))?.textContent || '']));
+  const search = page.locator('input.search');
+  assert.equal(await search.getAttribute('placeholder'), 'Do I have…');
+  assert.ok((await search.boundingBox()).y < (await page.locator('h2', { hasText: 'Eat these first' }).boundingBox()).y, 'the box isn\'t above Eat these first');
+  await search.fill('chicken');
+  assert.deepEqual(await rows(), [['Chicken thighs × 3', 'Chest freezer · Top basket · in for 10 mo · Chicken or turkey pieces', 'past best']]);
+  assert.equal(await page.locator('.home').isHidden(), true, 'Eat these first and the freezers stay up under the answers');
+  await search.fill('QUART');
+  assert.deepEqual((await rows()).map(r => r[0]), ['Turkey chili × 2'], 'a note');
+  await search.fill('p');
+  assert.deepEqual((await rows()).map(r => r[0]), ['Pork shoulder', 'Frozen peas', 'Pizza dough × 2'], 'not in Eat these first\'s order');
+  await search.fill("mom's snow");
+  assert.deepEqual((await rows()).map(r => r[0]), ['Mom’s lasagna'], "a straight apostrophe finds a phone's curly one, and a word from the note");
+  await search.fill('saffron');
+  assert.equal(await page.locator('.found .empty').textContent(), 'No "saffron" in any freezer.');
+  // one taken out from the answers: they stay, with one fewer
+  await search.fill('chicken');
+  await page.click('.found .row >> text=Chicken thighs');
+  await page.click('dialog[open] >> text=Took one out');
+  await page.waitForSelector('.found .row >> text=Chicken thighs × 2');
+  assert.equal(await page.inputValue('input.search'), 'chicken');
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'the answers run off the side at 390 px');
+  await search.fill('');
+  assert.equal(await page.locator('.home').isVisible(), true);
+  assert.equal(await page.locator('.found').isHidden(), true);
+  assert.equal(await page.locator('.due .row').count(), 4);
 }
 
 // A phone that listed a while ago: another device has since put something on the freezer's only shelf. The freezer's

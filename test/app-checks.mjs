@@ -208,6 +208,7 @@ async function moreDue({ page, assert }) {
   await page.waitForSelector('.due');
   const due = await page.evaluate(() => window.__frostbite.ledger.docs('items').length);
   assert.equal(await page.locator('.due .row').count(), 6);
+  assert.equal(await page.locator('.due .more button').textContent(), 'and 18 more due');
   await page.click('.due >> text=and 18 more due');
   assert.equal(await page.locator('.due .row').count(), 24, 'the rest opened in place');
   assert.equal(await page.locator('.due .more').count(), 0);
@@ -374,7 +375,9 @@ async function emptyByChecks({ page, base, assert }) {
   assert.equal(await page.evaluate(() => window.__frostbite.ledger.doc('freezers', 'kitchen').emptyBy), '2027-03-15');
   assert.ok((await page.locator('.empty-by').boundingBox()).y < (await page.locator('input.search').boundingBox()).y, 'the home page doesn\'t open with it');
   assert.equal(await page.locator('.due .row').count(), 6);
-  await page.click('.due >> text=and 1 more due');
+  // what's under the six isn't all due now (the freezer's fresh food is listed too): "and 1 more", not "more due"
+  assert.equal(await page.locator('.due .more button').textContent(), 'and 1 more');
+  await page.click('.due .more button');
   assert.deepEqual(await page.locator('.due .row .t').allTextContents(),
     ['Turkey chili × 2', 'Chicken thighs × 3', 'Ground beef, 1 lb × 2', 'Pork shoulder', 'Salmon fillets × 4', 'Frozen peas', 'Pizza dough × 2'], 'the kitchen freezer\'s food isn\'t all in Eat these first');
   // one eaten: one fewer left

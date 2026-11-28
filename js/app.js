@@ -61,7 +61,7 @@ function renderHome() {
   const ends = emptying(), all = new Set(zones().filter(z => ends.some(x => x.f.id === z.freezer)).map(z => z.id));
   const due = useFirst(items(), Infinity, undefined, i => all.has(i.zone)), first = allDue ? due : due.slice(0, 6), wait = ledger.notReady('freezers', 'zones');
   const more = () => { allDue = true; render(); $$('.due .row')[6]?.focus(); };
-  const hits = h('ul', { class: 'list found' }), home = h('div', { class: 'home' }, homeParts(due, first, wait, more));
+  const hits = h('ul', { class: 'list found' }), home = h('div', { class: 'home' }, homeParts(due, first, wait, more, all.size > 0));
   const show = () => {
     const q = query.trim(), list = q ? findFood(q) : [];
     home.hidden = !!q; hits.hidden = !q;
@@ -71,10 +71,12 @@ function renderHome() {
   show();
   return [ends.map(({ f, e }) => h('div', { class: 'notice warn empty-by' }, h('p', {}, h('b', {}, `${f.name}: ${e.head}`), ' ', e.text))), search, hits, home];
 }
-function homeParts(due, first, wait, more) {
+// listsAll: Eat these first lists a freezer to empty, fresh food too, so what's under the six is 'and 3 more', not 'more due'
+function homeParts(due, first, wait, more, listsAll) {
+  const rest = due.length - first.length;
   return [
     due.length ? h('section', { class: 'due' }, h('h2', {}, 'Eat these first'), h('ul', { class: 'list' }, first.map(x => itemRow(x.i, true))),
-      due.length > first.length ? h('p', { class: 'more' }, h('button', { type: 'button', class: 'linkish', onclick: more }, `and ${due.length - first.length} more due`)) : null) : null,
+      rest > 0 ? h('p', { class: 'more' }, h('button', { type: 'button', class: 'linkish', onclick: more }, listsAll ? `and ${rest} more` : `and ${rest} more due`)) : null) : null,
     // the heading asks the ledger for the latest first, as New does: Delete looks at its shelves as the sheet has them,
     // and a freezer another device has deleted says so instead of opening (its Save would bring it back, shelves gone)
     freezers().map(f => h('section', {}, h('h2', {}, h('button', { type: 'button', class: 'fz', onclick: fresh(() => {

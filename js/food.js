@@ -3,6 +3,8 @@
 // safe indefinitely; these months are for quality. [label, first month to use it soon, month it's past its best]
 // The key is what each item saves: never rename one. dispatch/frostbite_slip.py has the same months (a test compares).
 // Where the chart gives one number, 'use soon' starts a month before it (a day count for bacon's one month: status()).
+// Salads with mayonnaise (egg, chicken, ham, tuna, macaroni) "do not freeze well" on the chart, which gives no time:
+// Frostbite gives them a month, as bacon's, so they come up to eat soon from day 21.
 
 export const CATS = {
   ground: ['Ground meat or poultry', 3, 4],                          // Hamburger, ground meats and ground poultry: 3-4
@@ -25,6 +27,7 @@ export const CATS = {
   pizza: ['Pizza', 1, 2],                                            // Leftovers: pizza: 1-2
   casserole: ['Casseroles, quiche', 2, 3],                           // Casseroles with eggs, after baking; quiche with filling: 2-3
   pie: ['Pumpkin or pecan pie', 1, 2],                               // Pumpkin or pecan pie, after baking: 1-2
+  mayosalad: ['Mayo salads (don\'t freeze well)', 1, 1],            // Egg, chicken, ham, tuna & macaroni salads: does not freeze well (no time; Frostbite's month)
   other: ['Anything else (not on the chart)', 6, 12],                // not on the chart: Frostbite's own
 };
 
@@ -34,20 +37,22 @@ export const SHORT = {
   prosciutto: 'prosciutto or country ham', whole: 'whole bird', pieces: 'chicken or turkey pieces', nuggets: 'nuggets or patties',
   fattyfish: 'fatty fish', leanfish: 'lean fish', leanfish2: 'lean fish', shrimp: 'shrimp or squid', shellfish: 'shellfish',
   crab: 'crab or lobster', soup: 'soup or stew', leftovers: 'cooked meat', pizza: 'pizza', casserole: 'casserole', pie: 'pie',
-  other: 'not on the chart',
+  mayosalad: 'mayo salad', other: 'not on the chart',
 };
 
-// The kind from the name, for 'Guess from the name': ordered rules on whole words, first match wins. Dishes first ("turkey
+// The kind from the name, for 'Guess from the name': ordered rules on whole words, first match wins. Mayo salads first
+// ("chicken salad" isn't chicken pieces, "tuna salad" isn't fish, "potato salad" isn't a vegetable), then dishes ("turkey
 // chili" is a soup, "chicken pot pie" a casserole, "rotisserie chicken" cooked meat), then fish, then what isn't meat
 // at all ("hamburger buns", "pork dumplings", "chopped spinach", "ground coffee"), then nuggets, prosciutto, sausage,
 // bacon and ham (the chart's own rows for them cover their cooked kinds: "fully cooked sausage" is sausage, 1 to 2
 // months, not cooked meat's 6), then cooked or left over, then the other meats, a whole bird before its pieces.
-// test/food.test.mjs holds 299 freezer names, each with its chart row.
+// test/food.test.mjs holds 305 freezer names, each with its chart row.
 const W = words => new RegExp(`\\b(?:${words})\\b`);
 const MEATY = W("beef|pork|lamb|veal|venison|bison|elk|goat|chicken|turkey|duck|sausages?|bacon|hams?|steaks?|chops?|ribs?|brisket|roast|hot ?dogs?|corn dogs?|franks?|meats?|meatballs?|(ham|cheese)?burgers?|chuck|sirloin|kielbasa|chorizo|pepperoni");
 const COOKED_MEAT = 'chicken|turkey|pork|beef|brisket|duck|lamb|ribs|steaks?|meat';
 const PIECE = W('breasts?|thighs?|wings?|legs?|drumsticks?|drumettes?|quarters?|tenderloins?|cutlets?|halves|tenders|necks?|giblets|livers?|gizzards?');
 const GUESS = [
+  [W('(chicken|egg|ham|tuna|macaroni|potato) salads?'), 'mayosalad'],
   [W('stew(ing)? (meat|beef)|stew beef'), 'steak'],                     // raw beef for a stew, not a stew
   [W("soups?|stews?|chili|chowders?|bisques?|gumbo|broth|stock|pho|ramen|minestrone|pozole|posole|goulash|curry|curries|sauces?|bolognese|ragu|marinara|chicken (and|&|n) dumplings"), 'soup'],
   [W('(pumpkin|pecan) pies?'), 'pie'],

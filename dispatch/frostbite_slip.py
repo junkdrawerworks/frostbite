@@ -16,7 +16,7 @@ import datetime, json, re, socket, sys, textwrap, threading, time, urllib.error,
 CATS = {'ground': (3, 4), 'steak': (4, 12), 'bacon': (1, 1), 'sausage': (1, 2), 'ham': (1, 2), 'prosciutto': (1, 1),
         'whole': (11, 12), 'pieces': (8, 9), 'nuggets': (1, 3), 'fattyfish': (2, 3), 'leanfish': (6, 8), 'leanfish2': (4, 8),
         'shrimp': (6, 18), 'shellfish': (3, 4), 'crab': (2, 4), 'soup': (2, 3), 'leftovers': (2, 6), 'pizza': (1, 2),
-        'casserole': (2, 3), 'pie': (1, 2), 'other': (6, 12)}
+        'casserole': (2, 3), 'pie': (1, 2), 'mayosalad': (1, 1), 'other': (6, 12)}
 DEADLINE = 25   # seconds for the whole read, so a slow ledger can't hold up the slip
 
 def ledger(url, key, coll, timeout=20):

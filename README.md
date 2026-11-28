@@ -14,6 +14,7 @@
 - **Shelves, not items.** Stickers go on bins and shelf fronts inside the freezer; items are typed in when they go in.
 - **Do I have…?** The box on the home page finds food in every freezer by its name or note, with its freezer and shelf.
 - **Quality, not safety.** Food kept frozen at 0 °F stays safe. The months are when flavour and texture start to go.
+- **The last one, on the shopping list.** Used it up on the last of something (nothing else in by that name) offers Put it on the shopping list: it goes on Larder's list, which Home Assistant adds to its shopping list within five minutes. The tick is remembered for that name on the phone.
 - **A morning slip.** `dispatch/frostbite_slip.py` prints the three to eat first on a 58 mm thermal printer.
 - **Emptying a freezer.** Give it an Empty by day (a move, a defrost): the home page and the slip count down what's left, and Eat these first lists all of it.
 - **Switchboard.** Records live in your Switchboard ledger (a Google Sheet you own), so they follow you between the phone and the laptop. Connect from [tag.junkdrawer.works](https://tag.junkdrawer.works/).

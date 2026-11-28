@@ -64,6 +64,64 @@ export async function appChecks({ page, ctx, base, assert, problems }) {
     zones: Array.from({ length: 50 }, (_, i) => ({ id: `chest-${i + 1}`, name: `Basket ${i + 1}`, freezer: 'chest', order: i + 1 })) } });
   await stickerTaken({ ctx, base, assert });
   await firstSticker({ ctx, base, assert });
+  await shopChecks({ ctx, base, assert });
+}
+
+// Used it up, the last one: a tick box puts it on Larder's shopping list (an entry of Larder's shape, no item, which Home
+// Assistant picks up by its words), remembered per name; not offered while one is left or another is in by that name.
+// Connected, the entry goes to the ledger with this app's other writes.
+async function shopChecks({ ctx, base, assert }) {
+  const { DemoLedger } = await import(new URL('../js/kit/ledger.js', import.meta.url));
+  const google = new DemoLedger({ 'frostbite.freezers': [{ id: 'chest', name: 'Chest freezer' }], 'frostbite.zones': [{ id: 'chest-basket', name: 'Top basket', freezer: 'chest' }],
+    'frostbite.items': [{ id: 'a1', name: 'Pork shoulder', zone: 'chest-basket', qty: 1, added: '2026-05-01', cat: 'steak' },
+      { id: 'a2', name: 'Chicken thighs', zone: 'chest-basket', qty: 1, added: '2026-06-01', cat: 'pieces' },
+      { id: 'a3', name: 'chicken thighs ', zone: 'chest-basket', qty: 1, added: '2026-07-01', cat: 'pieces' },
+      { id: 'a4', name: 'Salmon fillets', zone: 'chest-basket', qty: 2, added: '2026-10-10', cat: 'fattyfish' }] });
+  const phone = await ctx.browser().newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+  try {
+    await phone.route('https://script.google.com/**', route => route.fulfill({ contentType: 'application/json', body: JSON.stringify(google.handle(JSON.parse(route.request().postData() || '{}'))) }));
+    await phone.addInitScript(() => { try { localStorage.getItem('frostbite.ledger') || localStorage.setItem('frostbite.ledger',
+      JSON.stringify({ url: 'https://script.google.com/macros/s/AKfyTEST/exec', key: 'k'.repeat(40) })); } catch {} });
+    const p = await phone.newPage();
+    await p.goto(base + '#chest-basket');
+    await p.waitForSelector('.row >> text=Pork shoulder');
+    const box = () => p.locator('dialog[open] label.shop input');
+    // one left, two in, or another by the same name: no box
+    for (const name of ['Salmon fillets × 2', 'Chicken thighs']) {
+      await p.locator('.row', { hasText: name }).first().click();
+      await p.getByRole('dialog').waitFor();
+      assert.equal(await box().count(), 0, `"${name}" offered the shopping list with more of it in`);
+      await p.click('dialog[open] >> text=Cancel');
+    }
+    // the last one: unticked the first time; ticked, Used it up puts it on Larder's list
+    await p.click('.row >> text=Pork shoulder');
+    assert.equal(await p.locator('dialog[open] label.shop').innerText(), 'Put it on the shopping list');
+    assert.equal(await box().isChecked(), false);
+    await box().check();
+    await p.click('dialog[open] >> text=Used it up');
+    await p.waitForSelector('.toast.show >> text=Gone, and on the shopping list. Home Assistant picks it up within five minutes.');
+    await p.waitForFunction(() => /^(Up to date|Saved)$/.test(document.querySelector('#sync').textContent));
+    const q = Object.values(google.store['larder.queue'] || {});
+    assert.deepEqual(q.map(x => [x.text, x.why, x.from, x.synced, 'item' in x]), [['Pork shoulder', 'out', 'frostbite', false, false]]);
+    assert.ok(q[0].at > 0 && /^f[a-z0-9]{6}$/.test(q[0].id));
+    assert.equal(google.store['frostbite.items'].a1._deleted, true);
+    // remembered for that name: the next pork shoulder's last one comes ticked; unticked, nothing goes and it's forgotten
+    await p.evaluate(() => { window.__frostbite.ledger.put('items', { id: 'a5', name: 'pork shoulder', zone: 'chest-basket', qty: 1, added: '2026-11-01', cat: 'steak' }); window.__frostbite.render(); });
+    await p.click('.row >> text=pork shoulder');
+    assert.equal(await box().isChecked(), true, 'the tick wasn\'t remembered for the name');
+    await box().uncheck();
+    await p.click('dialog[open] >> text=Used it up');
+    await p.waitForSelector('.toast.show >> text=Gone.');
+    await p.waitForFunction(() => /^(Up to date|Saved)$/.test(document.querySelector('#sync').textContent));
+    assert.equal(Object.values(google.store['larder.queue']).length, 1, 'unticked, it went on the list');
+    assert.deepEqual(await p.evaluate(() => JSON.parse(localStorage.getItem('frostbite.shop'))), {});
+    // the last chicken thighs, once the other is used up: offered
+    await p.locator('.row', { hasText: 'Chicken thighs' }).first().click();
+    await p.click('dialog[open] >> text=Used it up');
+    await p.locator('.row', { hasText: 'hicken thighs' }).first().click();
+    assert.equal(await box().count(), 1, 'the last chicken thighs had no box');
+    await p.click('dialog[open] >> text=Cancel');
+  } finally { await phone.close(); }
 }
 
 // Connected to an empty ledger, the first sticker tapped before any freezer: Make it a shelf asks for the freezer, then

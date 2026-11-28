@@ -6,8 +6,9 @@
                                              the ledger (a wrong key or address), and then exits 1
 
 From Dispatch's own code:  from frostbite_slip import use_first_lines;  lines = use_first_lines(url, key)
-It returns [] when nothing is close to its time, and never raises: a slip prints even if the ledger is down. It gives
-up after about 25 seconds. A thing with no freezing date, or one it can't read, is left off, as in Frostbite itself.
+It returns [] when nothing is close to its time, and never raises: a slip prints even if the ledger is down, with the
+one line "Freezer: ledger didn't answer" in place of the section (so a missing section isn't read as nothing due). It
+gives up after about 25 seconds. A thing with no freezing date, or one it can't read, is left off, as in Frostbite.
 The months are FoodSafety.gov's freezer times for quality (food kept at 0 F stays safe)."""
 import datetime, json, re, socket, sys, textwrap, threading, time, urllib.error, urllib.request
 
@@ -133,9 +134,15 @@ def eat_first(zones, items, n=3, width=32, today=None):
         out += wrap(glue(name), width, '- ') + ([line.replace(NB, ' ')] if len(line) <= width else wrap(glue(where) + ':', width, '  ') + ['  ' + tail.replace(NB, ' ')])
     return out
 
+NO_ANSWER = "Freezer: ledger didn't answer"   # the slip's line when the ledger can't be read (why: run it by hand)
+
 def use_first_lines(url, key, n=3, width=32, today=None, deadline=DEADLINE):
     try:
-        return eat_first(*read(url, key, deadline), n=n, width=width, today=today)
+        zones, items = read(url, key, deadline)
+    except Exception:
+        return [NO_ANSWER]
+    try:
+        return eat_first(zones, items, n=n, width=width, today=today)
     except Exception:
         return []
 

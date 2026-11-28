@@ -8,7 +8,7 @@
 // fingerprint of every file in SHELL: change any of them and test/e2e.mjs fails until FILES is changed to match (it
 // says what to), which changes this file, so every copy is made whole again at once.
 const CACHE = 'frostbite-v2'; // bump the number when the file list changes
-const FILES = '729e9fb7'; // test/e2e.mjs checks this
+const FILES = '620e5edd'; // test/e2e.mjs checks this
 const SHELL = [
   './', 'index.html', 'icon.svg', 'manifest.webmanifest',
   'css/app.css', 'css/kit.css', 'js/app.js', 'js/food.js',

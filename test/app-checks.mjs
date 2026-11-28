@@ -52,6 +52,7 @@ export async function appChecks({ page, ctx, base, assert, problems }) {
   await freezerChecks({ page, assert });
   await searchChecks({ page, base, assert });
   await basketChecks({ page, base, assert });
+  await emptyByChecks({ page, base, assert });
   await connectChecks({ page, ctx, base, assert, problems });
   await secondDevice({ ctx, base, assert });
   await freezerCatchUp({ ctx, base, assert });
@@ -349,6 +350,43 @@ async function basketChecks({ page, base, assert }) {
   await page.waitForSelector('dialog[open] .added >> text=Corn added');
   await page.click('dialog[open] >> text=Cancel');
   assert.deepEqual(await page.evaluate(() => window.__frostbite.ledger.docs('items').filter(i => /^corn$/i.test(i.name)).length), 1);
+}
+
+// A freezer to empty by a day (the sample, on 26 Nov 2026): Empty by in its sheet opens the home page with what's left
+// and how fast to go, and Eat these first lists everything in it; a year typed as 27 is refused; cleared, all as before.
+async function emptyByChecks({ page, base, assert }) {
+  await page.goto('about:blank');
+  await page.goto(base + '?demo');
+  await page.waitForSelector('h2 >> text=Eat these first');
+  assert.equal(await page.locator('.due .row').count(), 4);
+  await page.click('h2 .fz >> text=Kitchen freezer');
+  await page.waitForSelector('dialog[open] h2 >> text=Kitchen freezer');
+  assert.equal(await page.locator('dialog[open] label[for=f-emptyBy] > span').textContent(), 'Empty by (optional)');
+  await page.fill('#f-emptyBy', '0027-03-15');
+  await page.click('dialog[open] button[type=submit]');
+  assert.equal(await page.locator('dialog[open] [name=emptyBy]').evaluate(e => e.validationMessage), 'Check the year.');
+  await page.fill('#f-emptyBy', '2027-03-15');
+  await page.click('dialog[open] button[type=submit]');
+  await page.waitForSelector('.empty-by');
+  // 109 days (16 weeks) to Mar 15; the salmon (4), the peas and the pizza dough (2)
+  const said = async () => (await page.locator('.empty-by').innerText()).replace(/\u00a0/g, ' ');
+  assert.equal(await said(), 'Kitchen freezer: empty by Mar 15. 7 things left, 16 weeks: about 1 every 2 weeks.');
+  assert.equal(await page.evaluate(() => window.__frostbite.ledger.doc('freezers', 'kitchen').emptyBy), '2027-03-15');
+  assert.ok((await page.locator('.empty-by').boundingBox()).y < (await page.locator('input.search').boundingBox()).y, 'the home page doesn\'t open with it');
+  assert.equal(await page.locator('.due .row').count(), 6);
+  await page.click('.due >> text=and 1 more due');
+  assert.deepEqual(await page.locator('.due .row .t').allTextContents(),
+    ['Turkey chili × 2', 'Chicken thighs × 3', 'Ground beef, 1 lb × 2', 'Pork shoulder', 'Salmon fillets × 4', 'Frozen peas', 'Pizza dough × 2'], 'the kitchen freezer\'s food isn\'t all in Eat these first');
+  // one eaten: one fewer left
+  await page.evaluate(() => { const { ledger, render } = window.__frostbite; ledger.del('items', 'i6'); render(); });
+  assert.match(await said(), /^Kitchen freezer: empty by Mar 15\. 6 things left, 16 weeks: about 1 every 2 weeks\.$/);
+  // cleared: the home page as it was
+  await page.click('h2 .fz >> text=Kitchen freezer');
+  assert.equal(await page.inputValue('#f-emptyBy'), '2027-03-15');
+  await page.fill('#f-emptyBy', '');
+  await page.click('dialog[open] button[type=submit]');
+  await page.waitForFunction(() => !document.querySelector('.empty-by') && !document.querySelector('dialog[open]'));
+  assert.equal(await page.locator('.due .row').count(), 4);
 }
 
 // A phone that listed a while ago: another device has since put something on the freezer's only shelf. The freezer's

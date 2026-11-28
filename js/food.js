@@ -134,7 +134,33 @@ export function byTime(a, b) {
     || cmp(String(a.i.name ?? '').toLowerCase(), String(b.i.name ?? '').toLowerCase()) || cmp(String(a.i.id ?? ''), String(b.i.id ?? ''));
 }
 
-// The items to eat first: past best, then use soon, each furthest through its time first.
-export function useFirst(items, n = 5, now = new Date()) {
-  return items.map(i => ({ i, s: status(i, now) })).filter(x => x.s.state !== 'ok').sort(byTime).slice(0, n);
+// The items to eat first: past best, then use soon, each furthest through its time first. all(item): true for one listed
+// whatever its state (everything in a freezer with an empty-by day), after those, in the same order.
+export function useFirst(items, n = 5, now = new Date(), all = () => false) {
+  return items.map(i => ({ i, s: status(i, now) })).filter(x => x.s.state !== 'ok' || all(x.i)).sort(byTime).slice(0, n);
+}
+
+// A freezer to empty by a day (a move, a defrost): the home page's line, after the freezer's name. left: how many things
+// are in it. 'Chest freezer: empty by Mar 15. 8 things left, 15 weeks: about 1 a week.' { head, text }, or null for a day
+// that can't be read. Weeks from two weeks out, days nearer; the pace finishes in time (rounded up), and a slow one says
+// '1 every 3 weeks'; a number never wraps away from the word after it. frostbite_slip.py's line is 'FREEZER: 8 LEFT BY
+// MAR 15'.
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const glued = ({ head, text }) => ({ head: head.replace(/([A-Z][a-z]{2}) (?=[0-9])/, '$1\u00a0'), text: text.replace(/([0-9]) (?=\S)/g, '$1\u00a0') });
+export function emptyBy(by, left, now = new Date()) {
+  const e = emptyLine(by, left, now);
+  return e && glued(e);
+}
+function emptyLine(by, left, now) {
+  const end = dayNo(by);
+  if (end == null) return null;
+  const days = end - todayNo(now), [y, m, d] = ymd(end);
+  const date = `${MON[m]} ${d}${Math.abs(days) < 330 ? '' : `, ${y}`}`, things = left === 1 ? '1 thing' : `${left} things`;
+  if (!(left > 0)) return { head: `empty by ${date}.`, text: 'Nothing left in it.' };
+  if (days < 0) return { head: `was to be empty by ${date}.`, text: `${things} left.` };
+  if (days === 0) return { head: 'empty by today.', text: `${things} left.` };
+  if (days === 1) return { head: `empty by ${date}.`, text: `${things} left, 1 day to go.` };
+  const [n, unit] = days >= 14 ? [Math.round(days / 7), 'week'] : [days, 'day'];
+  const pace = left <= n / 2 ? `about 1 every ${Math.floor(n / left)} ${unit}s` : `about ${Math.ceil(left / n)} a ${unit}`;
+  return { head: `empty by ${date}.`, text: `${things} left, ${n} ${unit}${n === 1 ? '' : 's'}: ${pace}.` };
 }

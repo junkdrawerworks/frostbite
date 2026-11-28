@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { guessCat, status, useFirst, byTime, CATS, SHORT } from '../js/food.js';
+import { guessCat, status, useFirst, byTime, emptyBy, CATS, SHORT } from '../js/food.js';
 const now = new Date(2026, 10, 26);
 // Each kind's months against FoodSafety.gov's Cold Food Storage Chart, freezer column (last reviewed Sep 19, 2023):
 // [the chart's row, its months]. The last number of each kind is the chart's (or its upper end).
@@ -174,4 +174,24 @@ test('one order: past best first, then furthest through its time in days, then f
 test("a day still to come is never due, and Best within of 0 or less is the kind's usual", () => {
   assert.deepEqual(useFirst([{ id: 'f', cat: 'bacon', added: '2027-11-20' }, { id: 'g', cat: 'pieces', added: '2026-12-01', keep: 1 }], 9, on), []);
   for (const keep of [0, -2, '0', '', null]) assert.deepEqual(status({ cat: 'steak', added: '2026-11-20', keep }, on).left, 12, String(keep));
+});
+test('a freezer to empty by a day: what is left and how fast to go, and everything in it to eat first', () => {
+  const nov28 = new Date(2026, 10, 28), line = (by, n) => { const e = emptyBy(by, n, nov28); return e && `${e.head} ${e.text}`.replace(/\u00a0/g, ' '); };
+  assert.deepEqual(emptyBy('2027-03-15', 3, nov28), { head: 'empty by Mar\u00a015.', text: '3\u00a0things left, 15\u00a0weeks: about 1\u00a0every 5\u00a0weeks.' }, 'a number wraps away from its word');
+  assert.equal(line('2027-03-15', 8), 'empty by Mar 15. 8 things left, 15 weeks: about 1 a week.');
+  assert.equal(line('2027-03-15', 30), 'empty by Mar 15. 30 things left, 15 weeks: about 2 a week.', 'rounded up, to finish in time');
+  assert.equal(line('2027-03-15', 3), 'empty by Mar 15. 3 things left, 15 weeks: about 1 every 5 weeks.');
+  assert.equal(line('2026-12-12', 1), 'empty by Dec 12. 1 thing left, 2 weeks: about 1 every 2 weeks.');
+  assert.equal(line('2026-12-07', 8), 'empty by Dec 7. 8 things left, 9 days: about 1 a day.', 'days under two weeks');
+  assert.equal(line('2026-11-29', 8), 'empty by Nov 29. 8 things left, 1 day to go.');
+  assert.equal(line('2026-11-28', 8), 'empty by today. 8 things left.');
+  assert.equal(line('2026-11-01', 3), 'was to be empty by Nov 1. 3 things left.');
+  assert.equal(line('2027-03-15', 0), 'empty by Mar 15. Nothing left in it.');
+  assert.equal(line('2028-03-15', 8), 'empty by Mar 15, 2028. 8 things left, 68 weeks: about 1 every 8 weeks.', 'the year, when it is that far');
+  for (const by of ['', null, 'soon', '0000-03-15']) assert.equal(emptyBy(by, 8, nov28), null, String(by));
+  // Eat these first: what's due, then the rest of the freezer to empty, each in the one order
+  const items = [{ id: 'peas', cat: 'other', added: '2026-11-01', zone: 'chest' }, { id: 'beef', cat: 'ground', added: '2026-08-02', zone: 'chest' },
+    { id: 'chops', cat: 'steak', added: '2026-10-01', zone: 'chest' }, { id: 'ice', cat: 'other', added: '2026-11-20', zone: 'kitchen' }, { id: 'bacon', cat: 'bacon', added: '2026-09-01', zone: 'kitchen' }];
+  assert.deepEqual(useFirst(items, 9, nov28).map(x => x.i.id), ['bacon', 'beef']);
+  assert.deepEqual(useFirst(items, 9, nov28, i => i.zone === 'chest').map(x => x.i.id), ['bacon', 'beef', 'chops', 'peas']);
 });

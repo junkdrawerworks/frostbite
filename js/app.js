@@ -5,7 +5,7 @@ import { Ledger, watchConnectLinks, refusal, refusedLine, STILL_LOADING } from '
 import { tagUrl, uniqueSlug, newId } from './kit/tags.js';
 import { nfcPanel } from './kit/panel.js';
 import { found, words } from './kit/find.js';
-import { CATS, SHORT, guessCat, status, useFirst, byTime } from './food.js';
+import { CATS, SHORT, guessCat, status, useFirst, byTime, emptyBy } from './food.js';
 import { SAMPLE } from './sample.js';
 
 const demo = new URLSearchParams(location.search).has('demo');
@@ -51,10 +51,15 @@ function itemRow(it, showPlace = false) {
 // It stays typed while the app is open, so a thing tapped and taken out comes back to the same answers.
 let query = '';
 const findFood = q => items().filter(i => found(q, i.name, i.note)).map(i => ({ i, s: status(i) })).sort(byTime).map(x => x.i);
+// A freezer with an Empty by day (a move, a defrost): the home page opens with what's left in it and how fast to go
+// ('Chest freezer: empty by Mar 15. 8 things left, 15 weeks: about 1 a week.'), and Eat these first lists all of it.
+const thingsIn = id => items().filter(i => zone(i.zone)?.freezer === id).reduce((t, i) => t + (Number(i.qty) || 1), 0);
+const emptying = () => freezers().map(f => ({ f, e: f.emptyBy ? emptyBy(f.emptyBy, thingsIn(f.id)) : null })).filter(x => x.e);
 // Eat these first shows six; 'and 18 more due' opens the rest in place (until the app is opened again, so Back lands where it was).
 let allDue = false;
 function renderHome() {
-  const due = useFirst(items(), Infinity), first = allDue ? due : due.slice(0, 6), wait = ledger.notReady('freezers', 'zones');
+  const ends = emptying(), all = new Set(zones().filter(z => ends.some(x => x.f.id === z.freezer)).map(z => z.id));
+  const due = useFirst(items(), Infinity, undefined, i => all.has(i.zone)), first = allDue ? due : due.slice(0, 6), wait = ledger.notReady('freezers', 'zones');
   const more = () => { allDue = true; render(); $$('.due .row')[6]?.focus(); };
   const hits = h('ul', { class: 'list found' }), home = h('div', { class: 'home' }, homeParts(due, first, wait, more));
   const show = () => {
@@ -64,7 +69,7 @@ function renderHome() {
   };
   const search = items().length || query ? h('input', { class: 'search', type: 'search', placeholder: 'Do I have…', value: query, 'aria-label': 'Search the freezers', oninput: e => { query = e.target.value; show(); } }) : null;
   show();
-  return [search, hits, home];
+  return [ends.map(({ f, e }) => h('div', { class: 'notice warn empty-by' }, h('p', {}, h('b', {}, `${f.name}: ${e.head}`), ' ', e.text))), search, hits, home];
 }
 function homeParts(due, first, wait, more) {
   return [
@@ -202,9 +207,13 @@ async function editFreezer(f, note = null) {
   const made = v => ({ ...(f || {}), id: f?.id || uniqueSlug(v.name, new Set(freezers().map(x => x.id))), ...v });
   // a new freezer waits for the ledger (its name could be one another device has), with the sheet kept open
   const check = v => !f && !ledger.synced('freezers') ? STILL_LOADING : refusedLine(made(v));
-  const v = await sheet({ title: f ? f.name : 'New freezer', danger: f ? 'Delete' : null, check, body: note ? h('p', { class: 'muted' }, note) : null, fields: [
+  const open = sheet({ title: f ? f.name : 'New freezer', danger: f ? 'Delete' : null, check, body: note ? h('p', { class: 'muted' }, note) : null, fields: [
     { name: 'name', label: 'Name', value: f?.name, required: true, placeholder: 'Garage chest freezer' },
-    { name: 'place', label: 'Where', value: f?.place } ] });
+    { name: 'place', label: 'Where', value: f?.place },
+    { name: 'emptyBy', label: 'Empty by (optional)', type: 'date', value: f?.emptyBy, hint: 'For a move or a defrost: the home page counts down what\'s left in it, and Eat these first lists all of it.' } ] });
+  const by = $$('dialog.sheet').at(-1).querySelector('[name=emptyBy]'), byYear = () => by.setCustomValidity(by.value && by.value < FIRST_DAY ? 'Check the year.' : '');
+  by.min = FIRST_DAY; by.addEventListener('input', byYear); byYear();
+  const v = await open;
   if (!v) return null;
   if (v.__danger) {
     const shelves = zones().filter(z => z.freezer === f.id), n = shelves.length;

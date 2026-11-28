@@ -53,8 +53,13 @@ function renderHome() {
   return [
     due.length ? h('section', { class: 'due' }, h('h2', {}, 'Eat these first'), h('ul', { class: 'list' }, first.map(x => itemRow(x.i, true))),
       due.length > first.length ? h('p', { class: 'more' }, h('button', { type: 'button', class: 'linkish', onclick: more }, `and ${due.length - first.length} more due`)) : null) : null,
-    // the heading asks the ledger for the latest first, as New does: Delete looks at its shelves as the sheet has them
-    freezers().map(f => h('section', {}, h('h2', {}, h('button', { type: 'button', class: 'fz', onclick: fresh(() => editFreezer(ledger.doc('freezers', f.id) || f)) }, h('span', { class: 't' }, f.name), ' ', h('span', { class: 'edit' }, 'Edit'))), f.place ? h('p', { class: 'muted' }, f.place) : null,
+    // the heading asks the ledger for the latest first, as New does: Delete looks at its shelves as the sheet has them,
+    // and a freezer another device has deleted says so instead of opening (its Save would bring it back, shelves gone)
+    freezers().map(f => h('section', {}, h('h2', {}, h('button', { type: 'button', class: 'fz', onclick: fresh(() => {
+      const now = ledger.doc('freezers', f.id);
+      if (!now) { toast(`${f.name} was deleted on another phone or laptop.`, 'bad'); render(); return; }
+      editFreezer(now);
+    }) }, h('span', { class: 't' }, f.name), ' ', h('span', { class: 'edit' }, 'Edit'))), f.place ? h('p', { class: 'muted' }, f.place) : null,
       h('ul', { class: 'list' }, zones().filter(z => z.freezer === f.id).map(z => {
         const n = inZone(z.id).reduce((t, i) => t + (i.qty || 1), 0);
         return h('li', {}, h('a', { class: 'row', href: '#' + z.id }, h('span', { class: 'main' }, h('span', { class: 't' }, z.name), h('span', { class: 's' }, n ? `${n} thing${n > 1 ? 's' : ''}` : 'empty')), h('span', { class: 'meta' }, '›')));

@@ -276,6 +276,15 @@ async function freezerCatchUp({ ctx, base, assert }) {
     await p.waitForSelector(".toast.show >> text=Move or use up what's in its shelves first.", { timeout: 4000 });
     assert.equal(await p.locator('dialog[open]').count(), 0, 'Delete asked to take a shelf with food in it');
     assert.ok(google.store['frostbite.zones']['chest-top'] && !google.store['frostbite.zones']['chest-top']._deleted, 'the shelf with the stew went');
+    // then another device empties the shelf and deletes the freezer: the heading says so, rather than opening the old
+    // freezer's sheet over "No freezers yet", whose Save would bring it back with no shelves
+    for (const [coll, id] of [['items', 'k3m9pq'], ['zones', 'chest-top'], ['freezers', 'chest']]) google.handle({ op: 'del', app: 'frostbite', coll, id });
+    await p.evaluate(() => { window.__frostbite.ledger.listedAt = Date.now() - 60000; });
+    await p.click('h2 .fz >> text=Chest freezer');
+    await p.waitForSelector('.toast.show >> text=Chest freezer was deleted on another phone or laptop.', { timeout: 4000 });
+    assert.equal(await p.locator('dialog[open]').count(), 0, 'the deleted freezer\'s sheet opened');
+    assert.equal(google.store['frostbite.freezers'].chest._deleted, true, 'the deleted freezer came back');
+    await p.waitForSelector('.empty >> text=No freezers yet');
   } finally { await phone.close(); }
 }
 

@@ -3,6 +3,8 @@
 // safe indefinitely; these months are for quality. [label, first month to use it soon, month it's past its best]
 // The key is what each item saves: never rename one. dispatch/frostbite_slip.py has the same months (a test compares).
 // Where the chart gives one number, 'use soon' starts a month before it (a day count for bacon's one month: status()).
+// Salads with mayonnaise (egg, chicken, ham, tuna, macaroni) "do not freeze well" on the chart, which gives no time:
+// Frostbite gives them a month, as bacon's, so they come up to eat soon from day 21.
 
 export const CATS = {
   ground: ['Ground meat or poultry', 3, 4],                          // Hamburger, ground meats and ground poultry: 3-4
@@ -25,6 +27,7 @@ export const CATS = {
   pizza: ['Pizza', 1, 2],                                            // Leftovers: pizza: 1-2
   casserole: ['Casseroles, quiche', 2, 3],                           // Casseroles with eggs, after baking; quiche with filling: 2-3
   pie: ['Pumpkin or pecan pie', 1, 2],                               // Pumpkin or pecan pie, after baking: 1-2
+  mayosalad: ['Mayo salads (don\'t freeze well)', 1, 1],            // Egg, chicken, ham, tuna & macaroni salads: does not freeze well (no time; Frostbite's month)
   other: ['Anything else (not on the chart)', 6, 12],                // not on the chart: Frostbite's own
 };
 
@@ -34,20 +37,22 @@ export const SHORT = {
   prosciutto: 'prosciutto or country ham', whole: 'whole bird', pieces: 'chicken or turkey pieces', nuggets: 'nuggets or patties',
   fattyfish: 'fatty fish', leanfish: 'lean fish', leanfish2: 'lean fish', shrimp: 'shrimp or squid', shellfish: 'shellfish',
   crab: 'crab or lobster', soup: 'soup or stew', leftovers: 'cooked meat', pizza: 'pizza', casserole: 'casserole', pie: 'pie',
-  other: 'not on the chart',
+  mayosalad: 'mayo salad', other: 'not on the chart',
 };
 
-// The kind from the name, for 'Guess from the name': ordered rules on whole words, first match wins. Dishes first ("turkey
+// The kind from the name, for 'Guess from the name': ordered rules on whole words, first match wins. Mayo salads first
+// ("chicken salad" isn't chicken pieces, "tuna salad" isn't fish, "potato salad" isn't a vegetable), then dishes ("turkey
 // chili" is a soup, "chicken pot pie" a casserole, "rotisserie chicken" cooked meat), then fish, then what isn't meat
 // at all ("hamburger buns", "pork dumplings", "chopped spinach", "ground coffee"), then nuggets, prosciutto, sausage,
 // bacon and ham (the chart's own rows for them cover their cooked kinds: "fully cooked sausage" is sausage, 1 to 2
 // months, not cooked meat's 6), then cooked or left over, then the other meats, a whole bird before its pieces.
-// test/food.test.mjs holds 299 freezer names, each with its chart row.
+// test/food.test.mjs holds 305 freezer names, each with its chart row.
 const W = words => new RegExp(`\\b(?:${words})\\b`);
 const MEATY = W("beef|pork|lamb|veal|venison|bison|elk|goat|chicken|turkey|duck|sausages?|bacon|hams?|steaks?|chops?|ribs?|brisket|roast|hot ?dogs?|corn dogs?|franks?|meats?|meatballs?|(ham|cheese)?burgers?|chuck|sirloin|kielbasa|chorizo|pepperoni");
 const COOKED_MEAT = 'chicken|turkey|pork|beef|brisket|duck|lamb|ribs|steaks?|meat';
 const PIECE = W('breasts?|thighs?|wings?|legs?|drumsticks?|drumettes?|quarters?|tenderloins?|cutlets?|halves|tenders|necks?|giblets|livers?|gizzards?');
 const GUESS = [
+  [W('(chicken|egg|ham|tuna|macaroni|potato) salads?'), 'mayosalad'],
   [W('stew(ing)? (meat|beef)|stew beef'), 'steak'],                     // raw beef for a stew, not a stew
   [W("soups?|stews?|chili|chowders?|bisques?|gumbo|broth|stock|pho|ramen|minestrone|pozole|posole|goulash|curry|curries|sauces?|bolognese|ragu|marinara|chicken (and|&|n) dumplings"), 'soup'],
   [W('(pumpkin|pecan) pies?'), 'pie'],
@@ -129,7 +134,33 @@ export function byTime(a, b) {
     || cmp(String(a.i.name ?? '').toLowerCase(), String(b.i.name ?? '').toLowerCase()) || cmp(String(a.i.id ?? ''), String(b.i.id ?? ''));
 }
 
-// The items to eat first: past best, then use soon, each furthest through its time first.
-export function useFirst(items, n = 5, now = new Date()) {
-  return items.map(i => ({ i, s: status(i, now) })).filter(x => x.s.state !== 'ok').sort(byTime).slice(0, n);
+// The items to eat first: past best, then use soon, each furthest through its time first. all(item): true for one listed
+// whatever its state (everything in a freezer with an empty-by day), after those, in the same order.
+export function useFirst(items, n = 5, now = new Date(), all = () => false) {
+  return items.map(i => ({ i, s: status(i, now) })).filter(x => x.s.state !== 'ok' || all(x.i)).sort(byTime).slice(0, n);
+}
+
+// A freezer to empty by a day (a move, a defrost): the home page's line, after the freezer's name. left: how many things
+// are in it. 'Chest freezer: empty by Mar 15. 8 things left, 15 weeks: about 1 a week.' { head, text }, or null for a day
+// that can't be read. Weeks from two weeks out, days nearer; the pace finishes in time (rounded up), and a slow one says
+// '1 every 3 weeks'; a number never wraps away from the word after it. frostbite_slip.py's line is 'FREEZER: 8 LEFT BY
+// MAR 15'.
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const glued = ({ head, text }) => ({ head: head.replace(/([A-Z][a-z]{2}) (?=[0-9])/, '$1\u00a0'), text: text.replace(/([0-9]) (?=\S)/g, '$1\u00a0') });
+export function emptyBy(by, left, now = new Date()) {
+  const e = emptyLine(by, left, now);
+  return e && glued(e);
+}
+function emptyLine(by, left, now) {
+  const end = dayNo(by);
+  if (end == null) return null;
+  const days = end - todayNo(now), [y, m, d] = ymd(end);
+  const date = `${MON[m]} ${d}${Math.abs(days) < 330 ? '' : `, ${y}`}`, things = left === 1 ? '1 thing' : `${left} things`;
+  if (!(left > 0)) return { head: `empty by ${date}.`, text: 'Nothing left in it.' };
+  if (days < 0) return { head: `was to be empty by ${date}.`, text: `${things} left.` };
+  if (days === 0) return { head: 'empty by today.', text: `${things} left.` };
+  if (days === 1) return { head: `empty by ${date}.`, text: `${things} left, 1 day to go.` };
+  const [n, unit] = days >= 14 ? [Math.round(days / 7), 'week'] : [days, 'day'];
+  const pace = left <= n / 2 ? `about 1 every ${Math.floor(n / left)} ${unit}s` : `about ${Math.ceil(left / n)} a ${unit}`;
+  return { head: `empty by ${date}.`, text: `${things} left, ${n} ${unit}${n === 1 ? '' : 's'}: ${pace}.` };
 }

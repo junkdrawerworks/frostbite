@@ -5,15 +5,17 @@
 **What's in the freezer and how long it's been there: a sticker on each shelf or bin, tapped to add what goes in and take out what you use.** Each item knows when it was frozen and what kind of food it is, which gives FoodSafety.gov's months for quality. The oldest come up first, here and on a printed morning slip.
 
 <p align="center">
-  <img src="docs/phone-home.png" width="250" alt="Eat these first, then each freezer's shelves.">
+  <img src="docs/phone-home.png" width="250" alt="The Do I have box, Eat these first, then each freezer's shelves.">
   <img src="docs/phone-zone.png" width="250" alt="A shelf: what's in it and how long it's been there.">
 </p>
 
 ## How it works
 
 - **Shelves, not items.** Stickers go on bins and shelf fronts inside the freezer; items are typed in when they go in.
+- **Do I have…?** The box on the home page finds food in every freezer by its name or note, with its freezer and shelf.
 - **Quality, not safety.** Food kept frozen at 0 °F stays safe. The months are when flavour and texture start to go.
 - **A morning slip.** `dispatch/frostbite_slip.py` prints the three to eat first on a 58 mm thermal printer.
+- **Emptying a freezer.** Give it an Empty by day (a move, a defrost): the home page and the slip count down what's left, and Eat these first lists all of it.
 - **Switchboard.** Records live in your Switchboard ledger (a Google Sheet you own), so they follow you between the phone and the laptop. Connect from [tag.junkdrawer.works](https://tag.junkdrawer.works/).
 
 ## Running it

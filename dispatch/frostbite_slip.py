@@ -6,8 +6,10 @@
                                              the ledger (a wrong key or address), and then exits 1
 
 From Dispatch's own code:  from frostbite_slip import use_first_lines;  lines = use_first_lines(url, key)
-It returns [] when nothing is close to its time, and never raises: a slip prints even if the ledger is down. It gives
-up after about 25 seconds. A thing with no freezing date, or one it can't read, is left off, as in Frostbite itself.
+A freezer given an "Empty by" day in Frostbite (a move, a defrost) adds "FREEZER: 8 LEFT BY MAR 15" at the top, and
+everything in it joins the things to eat first. It returns [] when nothing is close to its time, and never raises: a slip prints even if the ledger is down, with the
+one line "Freezer: ledger didn't answer" in place of the section (so a missing section isn't read as nothing due). It
+gives up after about 25 seconds. A thing with no freezing date, or one it can't read, is left off, as in Frostbite.
 The months are FoodSafety.gov's freezer times for quality (food kept at 0 F stays safe)."""
 import datetime, json, re, socket, sys, textwrap, threading, time, urllib.error, urllib.request
 
@@ -15,7 +17,7 @@ import datetime, json, re, socket, sys, textwrap, threading, time, urllib.error,
 CATS = {'ground': (3, 4), 'steak': (4, 12), 'bacon': (1, 1), 'sausage': (1, 2), 'ham': (1, 2), 'prosciutto': (1, 1),
         'whole': (11, 12), 'pieces': (8, 9), 'nuggets': (1, 3), 'fattyfish': (2, 3), 'leanfish': (6, 8), 'leanfish2': (4, 8),
         'shrimp': (6, 18), 'shellfish': (3, 4), 'crab': (2, 4), 'soup': (2, 3), 'leftovers': (2, 6), 'pizza': (1, 2),
-        'casserole': (2, 3), 'pie': (1, 2), 'other': (6, 12)}
+        'casserole': (2, 3), 'pie': (1, 2), 'mayosalad': (1, 1), 'other': (6, 12)}
 DEADLINE = 25   # seconds for the whole read, so a slow ledger can't hold up the slip
 
 def ledger(url, key, coll, timeout=20):
@@ -27,19 +29,20 @@ def ledger(url, key, coll, timeout=20):
     return [d for d in j['docs'] if not d.get('_deleted')]
 
 def read(url, key, deadline=DEADLINE):
-    """The shelves and the food, from the ledger, within the deadline; raises on any failure."""
+    """The shelves, the food and the freezers (for an Empty by day), from the ledger, within the deadline; raises on any
+    failure."""
     box, end = {}, time.monotonic() + deadline
     def go():
         try:
-            box['zones'] = ledger(url, key, 'zones', timeout=max(1, end - time.monotonic()))
-            box['items'] = ledger(url, key, 'items', timeout=max(1, end - time.monotonic()))
+            for coll in ('freezers', 'zones', 'items'):
+                box[coll] = ledger(url, key, coll, timeout=max(1, end - time.monotonic()))
         except BaseException as e:
             box['error'] = e
     t = threading.Thread(target=go, daemon=True)
     t.start(); t.join(deadline)
     if 'error' in box: raise box['error']
     if 'items' not in box: raise TimeoutError(f'no answer in {deadline} s')
-    return box['zones'], box['items']
+    return box['zones'], box['items'], box['freezers']
 
 DAY = re.compile(r'\s*([0-9]{1,4})-([0-9]{1,2})(?:-([0-9]{1,2}))?')
 def day_of(s):
@@ -72,10 +75,10 @@ def until_past(it, today):
         if status(it, today + datetime.timedelta(days=n))[0] == 'past': return n
     return None
 
-def due(zones, items, today):
+def due(zones, items, today, everything=()):
     """What's past its best or to use soon, in the app's order (food.js byTime): past best, then use soon; in each,
-    furthest through its time, then the one frozen longer ago, then by name. Rows of (name, shelf, state, months, keep,
-    days, days until past best)."""
+    furthest through its time, then the one frozen longer ago, then by name; then, from the shelves in `everything` (a
+    freezer to empty), the rest in the same order. Rows of (name, shelf, state, months, keep, days, days until past best)."""
     zone = {z.get('id'): z for z in zones}
     rows = []
     for it in items:
@@ -83,7 +86,7 @@ def due(zones, items, today):
             name = str(it.get('name') or '')
             if not name.strip(): continue
             s = status(it, today)
-            if s is None or s[0] == 'ok' or s[4] < 0: continue   # a day still to come is a typo: Frostbite lists it nowhere
+            if s is None or (s[0] == 'ok' and it.get('zone') not in everything) or s[4] < 0: continue   # a day still to come is a typo
             state, frac, m, keep, days = s
             where = str(zone.get(it.get('zone'), {}).get('name') or '')
             rows.append(((RANK[state], -frac, -days, name.lower(), str(it.get('id', ''))), (name, where, state, m, keep, days, until_past(it, today))))
@@ -119,23 +122,52 @@ def glue(s):
 def wrap(text, width, first):
     return [l.replace(NB, ' ') for l in textwrap.wrap(text, width, initial_indent=first, subsequent_indent='  ', break_on_hyphens=False)]
 
-def eat_first(zones, items, n=3, width=32, today=None):
-    """The slip's lines from what read() gave: the n furthest through their time, or [] when nothing is close. Each is
+MON = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC']
+def empty_by(freezers, zones, items, today):
+    """'FREEZER: 8 LEFT BY MAR 15' for each day a freezer is to be empty by (Frostbite's Empty by: a move, a defrost),
+    counting everything in every freezer with that day (as many as each says), soonest first; and the shelves in them."""
+    days, shelves = {}, set()
+    for f in freezers:
+        d = day_of(f.get('emptyBy')) if f.get('emptyBy') else None
+        if d is None: continue
+        mine = {z.get('id') for z in zones if z.get('freezer') == f.get('id')}
+        shelves |= mine
+        n = 0
+        for it in items:
+            if it.get('zone') not in mine: continue
+            try: q = int(float(it.get('qty') or 1))
+            except (TypeError, ValueError): q = 1
+            n += q if q > 0 else 1
+        days[d] = days.get(d, 0) + n
+    lines = [f'FREEZER: {n} LEFT BY {MON[d.month - 1]} {d.day}' + ('' if abs((d - today).days) < 330 else f' {d.year}') for d, n in sorted(days.items())]
+    return lines, shelves
+
+def eat_first(zones, items, n=3, width=32, today=None, freezers=()):
+    """The slip's lines from what read() gave: a FREEZER: … LEFT BY line for a freezer to empty, then the n furthest
+    through their time, or [] when there's neither. Each is
     '- <name>' then '  <shelf>: <how long in> in, <PAST BEST or how long left>' ("Door: 3 wk in, 8 days left": the
     "in" keeps it from reading as three weeks and eight days left). When that doesn't fit, the times go whole on the
     row under the shelf's name; only the name or the shelf ever wraps."""
-    rows = due(zones, items, today or datetime.date.today())
-    if not rows: return []
-    out = ['FREEZER: EAT FIRST']
+    today = today or datetime.date.today()
+    head, everything = empty_by(freezers, zones, items, today)
+    rows = due(zones, items, today, everything)
+    if not rows: return head
+    out = head + ['FREEZER: EAT FIRST']
     for name, where, state, m, keep, days, until in rows[:n]:
         tail = f'{age_text(days, m)} in, {"PAST BEST" if state == "past" else left_text(m, keep, until)}'.replace(' ', NB)
         line = f'  {glue(where)}: {tail}' if where.strip() else '  ' + tail
         out += wrap(glue(name), width, '- ') + ([line.replace(NB, ' ')] if len(line) <= width else wrap(glue(where) + ':', width, '  ') + ['  ' + tail.replace(NB, ' ')])
     return out
 
+NO_ANSWER = "Freezer: ledger didn't answer"   # the slip's line when the ledger can't be read (why: run it by hand)
+
 def use_first_lines(url, key, n=3, width=32, today=None, deadline=DEADLINE):
     try:
-        return eat_first(*read(url, key, deadline), n=n, width=width, today=today)
+        zones, items, freezers = read(url, key, deadline)
+    except Exception:
+        return [NO_ANSWER]
+    try:
+        return eat_first(zones, items, n=n, width=width, today=today, freezers=freezers)
     except Exception:
         return []
 
@@ -151,7 +183,7 @@ def why(e):
 if __name__ == '__main__':
     if len(sys.argv) != 3: sys.exit(__doc__)
     try:
-        zones, items = read(sys.argv[1], sys.argv[2])
+        zones, items, freezers = read(sys.argv[1], sys.argv[2])
     except Exception as e:
         print('Ledger: ' + why(e)); sys.exit(1)
-    print('\n'.join(eat_first(zones, items)) or '(nothing to eat first)')
+    print('\n'.join(eat_first(zones, items, freezers=freezers)) or '(nothing to eat first)')

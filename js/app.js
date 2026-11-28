@@ -4,7 +4,8 @@ import { $, $$, h, mount, toast, sheet, confirmSheet, route, go, dayText, ageTex
 import { Ledger, watchConnectLinks, refusal, refusedLine, STILL_LOADING } from './kit/ledger.js';
 import { tagUrl, uniqueSlug, newId } from './kit/tags.js';
 import { nfcPanel } from './kit/panel.js';
-import { CATS, SHORT, guessCat, status, useFirst, byTime } from './food.js';
+import { found, words } from './kit/find.js';
+import { CATS, SHORT, guessCat, status, useFirst, byTime, emptyBy } from './food.js';
 import { SAMPLE } from './sample.js';
 
 const demo = new URLSearchParams(location.search).has('demo');
@@ -45,11 +46,32 @@ function itemRow(it, showPlace = false) {
     s.state !== 'ok' ? h('span', { class: 'chip ' + CHIP[s.state][0] }, CHIP[s.state][1]) : h('span', { class: 'meta' }, s.left > 0 ? `${s.left} mo left` : '')));
 }
 
+// Do I have…: while something is typed, the home page is the food it finds in every freezer, by name or note (the kit's
+// search, as Larder's), in Eat these first's order, each with its freezer and shelf; emptied, the home page as it was.
+// It stays typed while the app is open, so a thing tapped and taken out comes back to the same answers.
+let query = '';
+const findFood = q => items().filter(i => found(q, i.name, i.note)).map(i => ({ i, s: status(i) })).sort(byTime).map(x => x.i);
+// A freezer with an Empty by day (a move, a defrost): the home page opens with what's left in it and how fast to go
+// ('Chest freezer: empty by Mar 15. 8 things left, 15 weeks: about 1 a week.'), and Eat these first lists all of it.
+const thingsIn = id => items().filter(i => zone(i.zone)?.freezer === id).reduce((t, i) => t + (Number(i.qty) || 1), 0);
+const emptying = () => freezers().map(f => ({ f, e: f.emptyBy ? emptyBy(f.emptyBy, thingsIn(f.id)) : null })).filter(x => x.e);
 // Eat these first shows six; 'and 18 more due' opens the rest in place (until the app is opened again, so Back lands where it was).
 let allDue = false;
 function renderHome() {
-  const due = useFirst(items(), Infinity), first = allDue ? due : due.slice(0, 6), wait = ledger.notReady('freezers', 'zones');
+  const ends = emptying(), all = new Set(zones().filter(z => ends.some(x => x.f.id === z.freezer)).map(z => z.id));
+  const due = useFirst(items(), Infinity, undefined, i => all.has(i.zone)), first = allDue ? due : due.slice(0, 6), wait = ledger.notReady('freezers', 'zones');
   const more = () => { allDue = true; render(); $$('.due .row')[6]?.focus(); };
+  const hits = h('ul', { class: 'list found' }), home = h('div', { class: 'home' }, homeParts(due, first, wait, more));
+  const show = () => {
+    const q = query.trim(), list = q ? findFood(q) : [];
+    home.hidden = !!q; hits.hidden = !q;
+    mount(hits, !q ? [] : list.length ? list.map(i => itemRow(i, true)) : h('li', { class: 'empty' }, `No "${q}" in any freezer.`));
+  };
+  const search = items().length || query ? h('input', { class: 'search', type: 'search', placeholder: 'Do I have…', value: query, 'aria-label': 'Search the freezers', oninput: e => { query = e.target.value; show(); } }) : null;
+  show();
+  return [ends.map(({ f, e }) => h('div', { class: 'notice warn empty-by' }, h('p', {}, h('b', {}, `${f.name}: ${e.head}`), ' ', e.text))), search, hits, home];
+}
+function homeParts(due, first, wait, more) {
   return [
     due.length ? h('section', { class: 'due' }, h('h2', {}, 'Eat these first'), h('ul', { class: 'list' }, first.map(x => itemRow(x.i, true))),
       due.length > first.length ? h('p', { class: 'more' }, h('button', { type: 'button', class: 'linkish', onclick: more }, `and ${due.length - first.length} more due`)) : null) : null,
@@ -85,28 +107,62 @@ function renderZone(z) {
   ];
 }
 
-async function addItem(z) {
-  const names = [...new Set(items().map(i => i.name))].sort();
-  const dl = h('datalist', { id: 'past-names' }, names.map(n => h('option', { value: n })));
-  const id = newId(6), made = v => ({ id, name: v.name, zone: z.id, qty: Math.max(1, parseInt(v.qty, 10) || 1), added: v.added || today(), cat: v.cat || guessCat(v.name), note: v.note });
+// Names put in before, with the kind each last went in as: every item this page has seen, eaten ones too (the ledger
+// keeps an eaten thing's record, and this page keeps what it saw before one was taken out here). Keyed the search's
+// way, so "chicken thighs" is "Chicken thighs". What's suggested under What, and the kind a name gets when Kind is left
+// on Guess from the name (a name filed by hand under another kind keeps it next time).
+const pastNames = new Map();
+const nameKey = n => words(n).join(' ');
+function learnNames() {
+  for (const d of Object.values(ledger.m('items').docs)) {
+    const k = typeof d?.name === 'string' ? nameKey(d.name) : '', at = d?._updated || 0;
+    if (k && !(pastNames.get(k)?.at > at)) pastNames.set(k, { name: d.name.trim(), cat: d.cat, at });
+  }
+  return pastNames;
+}
+const lastKind = name => { const p = pastNames.get(nameKey(name)); return p && CATS[p.cat] ? p.cat : null; };
+
+// Put something in. Add and another saves it and opens the sheet again for the next thing, with the same day and shelf
+// and a line saying what went in (a toast would be under the sheet), so a basket from the shop is one sheet after another.
+async function addItem(z, last = null) {
+  const names = [...learnNames().values()].sort((a, b) => a.name.localeCompare(b.name));
+  const dl = h('datalist', { id: 'past-names' }, names.map(n => h('option', { value: n.name, label: CATS[n.cat] ? CATS[n.cat][0] : null })));
+  const kindOf = v => v.cat || lastKind(v.name) || guessCat(v.name);
+  const id = newId(6), made = v => ({ id, name: v.name, zone: z.id, qty: Math.max(1, parseInt(v.qty, 10) || 1), added: v.added || today(), cat: kindOf(v), note: v.note });
   const open = sheet({ title: 'Into ' + z.name, ok: 'Add', body: dl, autofocus: true, check: v => refusedLine(made(v)), fields: [
     { name: 'name', label: 'What', required: true, list: 'past-names', placeholder: 'Chicken thighs' },
     { name: 'qty', label: 'How many', type: 'number', value: 1, inputmode: 'numeric', min: 1 },
-    { name: 'added', label: 'Frozen on', type: 'date', value: today() },
+    { name: 'added', label: 'Frozen on', type: 'date', value: last?.added || today() },
     { name: 'cat', label: 'Kind (sets how long it keeps)', type: 'select', value: '', options: [['', 'Guess from the name'], ...Object.entries(CATS).map(([k, v]) => [k, `${v[0]} (${v[2]} mo)`])] },
     { name: 'note', label: 'Note', placeholder: 'Marinated; 2 lb' },
   ] });
   dayField();
-  // the guess shows under Kind as the name is typed, while Kind is left on Guess from the name
-  const dlg = $$('dialog.sheet').at(-1), name = dlg.querySelector('[name=name]'), kind = dlg.querySelector('[name=cat]');
+  // the kind shows under Kind as the name is typed, while Kind is left on Guess from the name: the one it went in as
+  // last time, or the guess
+  const dlg = $$('dialog.sheet').at(-1), form = dlg.querySelector('form'), name = dlg.querySelector('[name=name]'), kind = dlg.querySelector('[name=cat]');
   const guess = h('small', { class: 'guess', 'aria-live': 'polite', hidden: true });
   kind.after(guess);
-  const showGuess = () => { const k = guessCat(name.value), on = !kind.value && !!name.value.trim(); guess.hidden = !on; guess.textContent = on ? `Guess: ${CATS[k][0]}, ${CATS[k][2]} mo` : ''; };
+  const showGuess = () => {
+    const before = lastKind(name.value), k = before || guessCat(name.value), on = !kind.value && !!name.value.trim();
+    guess.hidden = !on; guess.textContent = on ? `${before ? 'Last time' : 'Guess'}: ${CATS[k][0]}, ${CATS[k][2]} mo` : '';
+  };
   name.addEventListener('input', showGuess); kind.addEventListener('change', showGuess);
+  // Add and another: Add's checks and save, then this sheet again. Add stays the button Enter presses.
+  const add = form.querySelector('button[type=submit]');
+  let again = false, viaMore = false;
+  add.addEventListener('click', () => { if (viaMore) viaMore = false; else again = false; });
+  add.before(h('button', { type: 'button', class: 'btn ghost more', onclick: () => {
+    again = true;
+    if (form.requestSubmit) form.requestSubmit(add); else { viaMore = true; add.click(); }
+  } }, 'Add and another'));
+  if (last) { const said = h('p', { class: 'msg ok added', role: 'status' }); form.prepend(said); setTimeout(() => { said.textContent = last.said; }, 60); }
   const v = await open;
   if (!v || v.__danger || !v.name) return;
-  const { cat } = ledger.put('items', made(v));
-  buzz(50); toast(`${v.name} added: ${SHORT[cat]}, best within ${months(CATS[cat][2])}.`); render();
+  const { cat, added } = ledger.put('items', made(v));
+  const said = `${v.name} added: ${SHORT[cat]}, best within ${months(CATS[cat][2])}.`;
+  buzz(50); render();
+  if (again) return addItem(z, { added, said });
+  toast(said);
 }
 
 async function itemSheet(it) {
@@ -151,9 +207,13 @@ async function editFreezer(f, note = null) {
   const made = v => ({ ...(f || {}), id: f?.id || uniqueSlug(v.name, new Set(freezers().map(x => x.id))), ...v });
   // a new freezer waits for the ledger (its name could be one another device has), with the sheet kept open
   const check = v => !f && !ledger.synced('freezers') ? STILL_LOADING : refusedLine(made(v));
-  const v = await sheet({ title: f ? f.name : 'New freezer', danger: f ? 'Delete' : null, check, body: note ? h('p', { class: 'muted' }, note) : null, fields: [
+  const open = sheet({ title: f ? f.name : 'New freezer', danger: f ? 'Delete' : null, check, body: note ? h('p', { class: 'muted' }, note) : null, fields: [
     { name: 'name', label: 'Name', value: f?.name, required: true, placeholder: 'Garage chest freezer' },
-    { name: 'place', label: 'Where', value: f?.place } ] });
+    { name: 'place', label: 'Where', value: f?.place },
+    { name: 'emptyBy', label: 'Empty by (optional)', type: 'date', value: f?.emptyBy, hint: 'For a move or a defrost: the home page counts down what\'s left in it, and Eat these first lists all of it.' } ] });
+  const by = $$('dialog.sheet').at(-1).querySelector('[name=emptyBy]'), byYear = () => by.setCustomValidity(by.value && by.value < FIRST_DAY ? 'Check the year.' : '');
+  by.min = FIRST_DAY; by.addEventListener('input', byYear); byYear();
+  const v = await open;
   if (!v) return null;
   if (v.__danger) {
     const shelves = zones().filter(z => z.freezer === f.id), n = shelves.length;
@@ -210,6 +270,7 @@ function render() {
     body = z ? renderZone(z) : [h('p', { class: 'crumb' }, h('a', { href: '#' }, '‹ All freezers')), h('p', { class: 'empty' }, wait || (badId ? `"${r.id}" can't be a shelf's id: letters, digits and dashes only.` : 'This sticker isn\'t a shelf yet.')),
       !wait && !badId ? h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn', onclick: fresh(() => zone(r.id) ? render() : editZone(null, null, r.id)) }, 'Make it a shelf')) : null];
   } else body = renderHome();
+  learnNames();   // what this page shows now, before anything in it is taken out
   mount(app, body);
   const st = $('#sync'); st.className = 'sync ' + ledger.state; st.textContent = ledger.statusText();
   if (ledger.demo && !$('.sample-out')) st.after(sampleLink());

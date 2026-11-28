@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { guessCat, status, useFirst, byTime, CATS, SHORT } from '../js/food.js';
+import { guessCat, status, useFirst, byTime, emptyBy, CATS, SHORT } from '../js/food.js';
 const now = new Date(2026, 10, 26);
 // Each kind's months against FoodSafety.gov's Cold Food Storage Chart, freezer column (last reviewed Sep 19, 2023):
 // [the chart's row, its months]. The last number of each kind is the chart's (or its upper end).
@@ -14,6 +14,7 @@ const CHART = {
   shellfish: ['Shucked clams, mussels, oysters, scallops', 4], crab: ['Fresh crab meat; fresh lobster', 4],
   soup: ['Soups and stews, vegetable or meat added', 3], leftovers: ['Leftovers: cooked meat or poultry', 6], pizza: ['Leftovers: pizza', 2],
   casserole: ['Casseroles with eggs, after baking; quiche with filling', 3], pie: ['Pumpkin or pecan pie, after baking', 2],
+  mayosalad: ['Egg, chicken, ham, tuna & macaroni salads: does not freeze well (no time on the chart; Frostbite\'s month, as bacon\'s)', 1],
   other: ['(not on the chart: Frostbite\'s own)', 12],
 };
 test("every kind has the chart's months", () => {
@@ -70,6 +71,7 @@ const N = [
   ...G(['Lasagna', 'Baked ziti', 'Tuna casserole', 'Green bean casserole', 'Enchiladas', 'Chicken enchiladas', 'Breakfast casserole', 'Quiche',
     'Egg bake', "Shepherd's pie", 'Chicken pot pie', 'Stuffed shells', 'Manicotti', 'Mac and cheese'], ['casserole', 'leftovers'], 'Casseroles with eggs / quiche, after baking', [2, 3]),
   ...G(['Pumpkin pie', 'Pecan pie'], ['pie'], 'Pumpkin or pecan pie, after baking', [1, 2]),
+  ...G(['Chicken salad', 'Egg salad', 'Ham salad', 'Tuna salad', 'Macaroni salad', 'Potato salad'], ['mayosalad'], 'Egg, chicken, ham, tuna & macaroni salads: does not freeze well', null),
   ...G(['Frozen peas', 'Peas', 'Corn', 'Green beans', 'Broccoli', 'Spinach', 'Chopped spinach', 'Chopped onions', 'Mixed vegetables', 'Edamame',
     'Roasted red peppers', 'Roasted vegetables', 'Hash browns', 'French fries', 'Tater tots', 'Cauliflower rice', 'Blueberries', 'Strawberries',
     'Mango chunks', 'Bananas for smoothies', 'Ice cream', 'Popsicles', 'Frozen yogurt', 'Bread', 'Sourdough loaf', 'Bagels', 'Tortillas',
@@ -80,8 +82,8 @@ const N = [
     'Birthday cake', 'Veggie burgers', 'Tofu', 'Cooked rice', 'Applesauce', 'Orange juice concentrate', 'Whipped topping', 'Breast milk',
     'Ice packs', 'Raw dog food', 'Egg whites'], ['other'], '(not on the chart)', null),
 ];
-test('guesses the kind of 299 freezer names, none longer than the chart', () => {
-  assert.equal(N.length, 299);
+test('guesses the kind of 305 freezer names, none longer than the chart', () => {
+  assert.equal(N.length, 305);
   const wrong = N.filter(([name, ok]) => !ok.includes(guessCat(name))).map(([name, ok]) => `${name}: ${guessCat(name)}, not ${ok.join(' or ')}`);
   assert.deepEqual(wrong, []);
   const longer = N.filter(([name, , , m]) => m && CATS[guessCat(name)][2] > m[1]).map(([name, , row]) => `${name}: ${row}`);
@@ -92,7 +94,10 @@ test('guesses the kind of 299 freezer names, none longer than the chart', () => 
     ['Beef tamales', 'other'], ['Hamburger buns', 'other'], ['Ground coffee', 'other'], ['Veggie burgers', 'other'], ['Uncooked meatballs', 'ground'], ['Stew meat', 'steak'],
     ['Shepherd\u2019s pie', 'casserole'], ['Turkey (14 lb)', 'whole'], ['Jam\u00f3n serrano', 'prosciutto'], ['Cooked rice', 'other'],
     // a processed meat marked cooked has its own, shorter chart row, not cooked meat's
-    ['Fully cooked sausage links', 'sausage'], ['Precooked bacon', 'bacon'], ['Cooked ham', 'ham'], ['Leftover ham', 'ham'], ['Fully cooked chicken nuggets', 'nuggets']])
+    ['Fully cooked sausage links', 'sausage'], ['Precooked bacon', 'bacon'], ['Cooked ham', 'ham'], ['Leftover ham', 'ham'], ['Fully cooked chicken nuggets', 'nuggets'],
+    // salads with mayonnaise don't freeze well: not the chicken, tuna, ham or potato in them
+    ['Chicken salad', 'mayosalad'], ['Tuna salad', 'mayosalad'], ['Ham salad', 'mayosalad'], ['Leftover egg salad', 'mayosalad'], ['Potato salads', 'mayosalad'],
+    ['Tuna casserole', 'casserole'], ['Chicken breasts', 'pieces']])
     assert.equal(guessCat(name), cat, name);
 });
 test('guesses the kind from the name', () => {
@@ -132,7 +137,7 @@ test('chicken, turkey and bacon get a use-soon month before their time on the ch
   assert.equal(run('ground'), 'oooSPPPPPPPPPPP');   // a range keeps its own: 3 to 4
   assert.equal(run('steak'), 'ooooSSSSSSSSPPP');
   // bacon's one month (and prosciutto's): use soon from day 21
-  for (const cat of ['bacon', 'prosciutto']) assert.deepEqual([0, 20, 21, 30, 31].map(n => status({ cat, added: daysBack(n) }, on).state), ['ok', 'ok', 'soon', 'soon', 'past'], cat);
+  for (const cat of ['bacon', 'prosciutto', 'mayosalad']) assert.deepEqual([0, 20, 21, 30, 31].map(n => status({ cat, added: daysBack(n) }, on).state), ['ok', 'ok', 'soon', 'soon', 'past'], cat);
   // a time of its own as short as the kind's first month gets one too
   assert.equal(run('steak', 4), 'oooSPPPPPPPPPPP');
   assert.equal(run('steak', '6'), 'ooooSSPPPPPPPPP', 'typed in the sheet as text');
@@ -169,4 +174,24 @@ test('one order: past best first, then furthest through its time in days, then f
 test("a day still to come is never due, and Best within of 0 or less is the kind's usual", () => {
   assert.deepEqual(useFirst([{ id: 'f', cat: 'bacon', added: '2027-11-20' }, { id: 'g', cat: 'pieces', added: '2026-12-01', keep: 1 }], 9, on), []);
   for (const keep of [0, -2, '0', '', null]) assert.deepEqual(status({ cat: 'steak', added: '2026-11-20', keep }, on).left, 12, String(keep));
+});
+test('a freezer to empty by a day: what is left and how fast to go, and everything in it to eat first', () => {
+  const nov28 = new Date(2026, 10, 28), line = (by, n) => { const e = emptyBy(by, n, nov28); return e && `${e.head} ${e.text}`.replace(/\u00a0/g, ' '); };
+  assert.deepEqual(emptyBy('2027-03-15', 3, nov28), { head: 'empty by Mar\u00a015.', text: '3\u00a0things left, 15\u00a0weeks: about 1\u00a0every 5\u00a0weeks.' }, 'a number wraps away from its word');
+  assert.equal(line('2027-03-15', 8), 'empty by Mar 15. 8 things left, 15 weeks: about 1 a week.');
+  assert.equal(line('2027-03-15', 30), 'empty by Mar 15. 30 things left, 15 weeks: about 2 a week.', 'rounded up, to finish in time');
+  assert.equal(line('2027-03-15', 3), 'empty by Mar 15. 3 things left, 15 weeks: about 1 every 5 weeks.');
+  assert.equal(line('2026-12-12', 1), 'empty by Dec 12. 1 thing left, 2 weeks: about 1 every 2 weeks.');
+  assert.equal(line('2026-12-07', 8), 'empty by Dec 7. 8 things left, 9 days: about 1 a day.', 'days under two weeks');
+  assert.equal(line('2026-11-29', 8), 'empty by Nov 29. 8 things left, 1 day to go.');
+  assert.equal(line('2026-11-28', 8), 'empty by today. 8 things left.');
+  assert.equal(line('2026-11-01', 3), 'was to be empty by Nov 1. 3 things left.');
+  assert.equal(line('2027-03-15', 0), 'empty by Mar 15. Nothing left in it.');
+  assert.equal(line('2028-03-15', 8), 'empty by Mar 15, 2028. 8 things left, 68 weeks: about 1 every 8 weeks.', 'the year, when it is that far');
+  for (const by of ['', null, 'soon', '0000-03-15']) assert.equal(emptyBy(by, 8, nov28), null, String(by));
+  // Eat these first: what's due, then the rest of the freezer to empty, each in the one order
+  const items = [{ id: 'peas', cat: 'other', added: '2026-11-01', zone: 'chest' }, { id: 'beef', cat: 'ground', added: '2026-08-02', zone: 'chest' },
+    { id: 'chops', cat: 'steak', added: '2026-10-01', zone: 'chest' }, { id: 'ice', cat: 'other', added: '2026-11-20', zone: 'kitchen' }, { id: 'bacon', cat: 'bacon', added: '2026-09-01', zone: 'kitchen' }];
+  assert.deepEqual(useFirst(items, 9, nov28).map(x => x.i.id), ['bacon', 'beef']);
+  assert.deepEqual(useFirst(items, 9, nov28, i => i.zone === 'chest').map(x => x.i.id), ['bacon', 'beef', 'chops', 'peas']);
 });

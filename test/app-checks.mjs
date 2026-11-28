@@ -50,6 +50,9 @@ export async function appChecks({ page, ctx, base, assert, problems }) {
   await oddKindChecks({ page, assert });
   await moreDue({ page, assert });
   await freezerChecks({ page, assert });
+  await searchChecks({ page, base, assert });
+  await basketChecks({ page, base, assert });
+  await emptyByChecks({ page, base, assert });
   await connectChecks({ page, ctx, base, assert, problems });
   await secondDevice({ ctx, base, assert });
   await freezerCatchUp({ ctx, base, assert });
@@ -253,6 +256,137 @@ async function freezerChecks({ page, assert }) {
   await page.click('dialog[open] >> button[type=submit]');
   await page.waitForFunction(() => !document.querySelector('h2 .fz')?.textContent.includes('chset') && ![...document.querySelectorAll('h2 .fz')].some(b => b.textContent.includes('chset')));
   assert.deepEqual(await page.evaluate(() => [window.__frostbite.ledger.doc('freezers', 'typo'), window.__frostbite.ledger.doc('zones', 'typo-top')]), [null, null]);
+}
+
+// Do I have… (the sample, on 26 Nov 2026): every freezer's food by name or note, in Eat these first's order, each with
+// its freezer and shelf; a phone's curly apostrophe finds a straight one; nothing found says so; a thing taken out from
+// the answers leaves them as they were typed, and an emptied box shows the home page again.
+async function searchChecks({ page, base, assert }) {
+  await page.goto('about:blank');
+  await page.goto(base + '?demo');
+  await page.waitForSelector('h2 >> text=Eat these first');
+  await page.evaluate(() => { const { ledger, render } = window.__frostbite;
+    ledger.put('items', { id: 'lasagna', name: 'Mom’s lasagna', zone: 'kitchen-bin', qty: 1, added: '2026-11-10', cat: 'casserole', note: 'For the snow day' }); render(); });
+  const rows = () => page.locator('.found .row').evaluateAll(rs => rs.map(r => [r.querySelector('.t').textContent, r.querySelector('.s').textContent, (r.querySelector('.chip') || r.querySelector('.meta'))?.textContent || '']));
+  const search = page.locator('input.search');
+  assert.equal(await search.getAttribute('placeholder'), 'Do I have…');
+  assert.ok((await search.boundingBox()).y < (await page.locator('h2', { hasText: 'Eat these first' }).boundingBox()).y, 'the box isn\'t above Eat these first');
+  await search.fill('chicken');
+  assert.deepEqual(await rows(), [['Chicken thighs × 3', 'Chest freezer · Top basket · in for 10 mo · Chicken or turkey pieces', 'past best']]);
+  assert.equal(await page.locator('.home').isHidden(), true, 'Eat these first and the freezers stay up under the answers');
+  await search.fill('QUART');
+  assert.deepEqual((await rows()).map(r => r[0]), ['Turkey chili × 2'], 'a note');
+  await search.fill('p');
+  assert.deepEqual((await rows()).map(r => r[0]), ['Pork shoulder', 'Frozen peas', 'Pizza dough × 2'], 'not in Eat these first\'s order');
+  await search.fill("mom's snow");
+  assert.deepEqual((await rows()).map(r => r[0]), ['Mom’s lasagna'], "a straight apostrophe finds a phone's curly one, and a word from the note");
+  await search.fill('saffron');
+  assert.equal(await page.locator('.found .empty').textContent(), 'No "saffron" in any freezer.');
+  // one taken out from the answers: they stay, with one fewer
+  await search.fill('chicken');
+  await page.click('.found .row >> text=Chicken thighs');
+  await page.click('dialog[open] >> text=Took one out');
+  await page.waitForSelector('.found .row >> text=Chicken thighs × 2');
+  assert.equal(await page.inputValue('input.search'), 'chicken');
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'the answers run off the side at 390 px');
+  await search.fill('');
+  assert.equal(await page.locator('.home').isVisible(), true);
+  assert.equal(await page.locator('.found').isHidden(), true);
+  assert.equal(await page.locator('.due .row').count(), 4);
+}
+
+// After a shop (the sample, on 26 Nov 2026): Add and another saves and opens the sheet again on the same shelf with the
+// same day and a line saying what went in; Add (and Enter) closes it. A name used before is suggested under What with
+// its kind, even once it's eaten, and goes in as the kind it was given by hand last time; a new name is still guessed.
+async function basketChecks({ page, base, assert }) {
+  await page.goto('about:blank');
+  await page.goto(base + '?demo#kitchen-bin');
+  await page.waitForSelector('.tape >> text=Bottom drawer');
+  await page.click('text=Put something in');
+  assert.deepEqual(await page.locator('dialog[open] .sheet-bar button').allTextContents(), ['Cancel', 'Add and another', 'Add']);
+  await page.fill('#f-name', 'Venison sausage');
+  await page.selectOption('#f-cat', 'steak');
+  await page.fill('#f-added', '2026-11-21');
+  await page.click('dialog[open] >> text=Add and another');
+  await page.waitForSelector('dialog[open] .added >> text=Venison sausage added: steak, chop or roast, best within 12 months.');
+  assert.equal(await page.locator('dialog[open]').count(), 1);
+  assert.equal(await page.locator('dialog[open] h2').textContent(), 'Into Bottom drawer');
+  assert.deepEqual([await page.inputValue('#f-name'), await page.inputValue('#f-qty'), await page.inputValue('#f-added'), await page.inputValue('#f-cat'), await page.inputValue('#f-note')],
+    ['', '1', '2026-11-21', '', ''], 'the sheet opened again with the last thing in it, or without the day');
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'f-name', 'the next name isn\'t ready to type');
+  await page.fill('#f-name', 'Chicken salad');
+  assert.equal(await page.locator('dialog[open] .guess').textContent(), "Guess: Mayo salads (don't freeze well), 1 mo");
+  await page.click('dialog[open] >> text=Add and another');
+  await page.waitForSelector('dialog[open] .added >> text=Chicken salad added: mayo salad, best within 1 month.');
+  // a refused Add and another, then Enter: Add, and the sheet closes
+  await page.fill('#f-name', 'Peas');
+  await page.fill('#f-added', '2027-01-02');
+  await page.click('dialog[open] >> text=Add and another');
+  assert.equal(await page.locator('dialog[open] [name=added]').evaluate(e => e.validationMessage), 'That date is in the future.');
+  await page.fill('#f-added', '2026-11-21');
+  await page.press('#f-name', 'Enter');
+  await page.waitForFunction(() => !document.querySelector('dialog[open]'));
+  await page.waitForSelector('.toast.show >> text=Peas added: not on the chart, best within 12 months.');
+  const mine = () => page.evaluate(() => window.__frostbite.ledger.docs('items').filter(i => /venison|chicken salad|^peas$/i.test(i.name)).map(i => [i.name, i.zone, i.added, i.cat]).sort());
+  assert.deepEqual(await mine(), [['Chicken salad', 'kitchen-bin', '2026-11-21', 'mayosalad'], ['Peas', 'kitchen-bin', '2026-11-21', 'other'], ['Venison sausage', 'kitchen-bin', '2026-11-21', 'steak']]);
+  // the venison sausage eaten: still suggested, with its kind, and in again as a steak, not the guess (sausage)
+  await page.click('.row >> text=Venison sausage');
+  await page.click('dialog[open] >> text=Used it up');
+  await page.waitForSelector('.toast.show >> text=Gone.');
+  await page.click('text=Put something in');
+  assert.equal(await page.locator('#past-names option[value="Venison sausage"]').evaluate(o => o.label), 'Steaks, chops, roasts');
+  assert.ok(await page.locator('#past-names option[value="Salmon fillets"]').count(), 'what\'s in the freezer now is suggested too');
+  await page.fill('#f-name', 'venison  sausage');
+  assert.equal(await page.locator('dialog[open] .guess').textContent(), 'Last time: Steaks, chops, roasts, 12 mo');
+  await page.fill('#f-name', 'Venison sausage links');
+  assert.equal(await page.locator('dialog[open] .guess').textContent(), 'Guess: Sausage, hot dogs, deli meat, 2 mo', 'another name');
+  await page.fill('#f-name', 'venison sausage');
+  await page.click('dialog[open] button[type=submit]');
+  await page.waitForSelector('.toast.show >> text=venison sausage added: steak, chop or roast, best within 12 months.');
+  // Cancel on a sheet opened again adds nothing more
+  await page.click('text=Put something in');
+  await page.fill('#f-name', 'Corn');
+  await page.click('dialog[open] >> text=Add and another');
+  await page.waitForSelector('dialog[open] .added >> text=Corn added');
+  await page.click('dialog[open] >> text=Cancel');
+  assert.deepEqual(await page.evaluate(() => window.__frostbite.ledger.docs('items').filter(i => /^corn$/i.test(i.name)).length), 1);
+}
+
+// A freezer to empty by a day (the sample, on 26 Nov 2026): Empty by in its sheet opens the home page with what's left
+// and how fast to go, and Eat these first lists everything in it; a year typed as 27 is refused; cleared, all as before.
+async function emptyByChecks({ page, base, assert }) {
+  await page.goto('about:blank');
+  await page.goto(base + '?demo');
+  await page.waitForSelector('h2 >> text=Eat these first');
+  assert.equal(await page.locator('.due .row').count(), 4);
+  await page.click('h2 .fz >> text=Kitchen freezer');
+  await page.waitForSelector('dialog[open] h2 >> text=Kitchen freezer');
+  assert.equal(await page.locator('dialog[open] label[for=f-emptyBy] > span').textContent(), 'Empty by (optional)');
+  await page.fill('#f-emptyBy', '0027-03-15');
+  await page.click('dialog[open] button[type=submit]');
+  assert.equal(await page.locator('dialog[open] [name=emptyBy]').evaluate(e => e.validationMessage), 'Check the year.');
+  await page.fill('#f-emptyBy', '2027-03-15');
+  await page.click('dialog[open] button[type=submit]');
+  await page.waitForSelector('.empty-by');
+  // 109 days (16 weeks) to Mar 15; the salmon (4), the peas and the pizza dough (2)
+  const said = async () => (await page.locator('.empty-by').innerText()).replace(/\u00a0/g, ' ');
+  assert.equal(await said(), 'Kitchen freezer: empty by Mar 15. 7 things left, 16 weeks: about 1 every 2 weeks.');
+  assert.equal(await page.evaluate(() => window.__frostbite.ledger.doc('freezers', 'kitchen').emptyBy), '2027-03-15');
+  assert.ok((await page.locator('.empty-by').boundingBox()).y < (await page.locator('input.search').boundingBox()).y, 'the home page doesn\'t open with it');
+  assert.equal(await page.locator('.due .row').count(), 6);
+  await page.click('.due >> text=and 1 more due');
+  assert.deepEqual(await page.locator('.due .row .t').allTextContents(),
+    ['Turkey chili × 2', 'Chicken thighs × 3', 'Ground beef, 1 lb × 2', 'Pork shoulder', 'Salmon fillets × 4', 'Frozen peas', 'Pizza dough × 2'], 'the kitchen freezer\'s food isn\'t all in Eat these first');
+  // one eaten: one fewer left
+  await page.evaluate(() => { const { ledger, render } = window.__frostbite; ledger.del('items', 'i6'); render(); });
+  assert.match(await said(), /^Kitchen freezer: empty by Mar 15\. 6 things left, 16 weeks: about 1 every 2 weeks\.$/);
+  // cleared: the home page as it was
+  await page.click('h2 .fz >> text=Kitchen freezer');
+  assert.equal(await page.inputValue('#f-emptyBy'), '2027-03-15');
+  await page.fill('#f-emptyBy', '');
+  await page.click('dialog[open] button[type=submit]');
+  await page.waitForFunction(() => !document.querySelector('.empty-by') && !document.querySelector('dialog[open]'));
+  assert.equal(await page.locator('.due .row').count(), 4);
 }
 
 // A phone that listed a while ago: another device has since put something on the freezer's only shelf. The freezer's

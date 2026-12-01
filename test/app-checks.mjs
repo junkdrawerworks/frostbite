@@ -66,6 +66,10 @@ export async function appChecks({ page, ctx, base, assert, problems }) {
   await firstSticker({ ctx, base, assert });
   await shopChecks({ ctx, base, assert });
   await undoChecks({ ctx, base, assert });
+  // a screen reader's place: the shelf's name is a heading and takes the focus; Took one out keeps it on the thing's row
+  await (await import('./kit-checks.mjs')).focusChecks({ browser: ctx.browser(), base, assert, row: 'a.row[href="#chest-basket"]', name: 'Top basket',
+    press: async p => { await p.locator('button.row', { hasText: 'Chicken thighs' }).focus(); await p.keyboard.press('Enter'); await p.click('dialog[open] >> text=Took one out'); },
+    kept: 'button.row[data-key="item:i1"]' });
 }
 
 // Undo, in the toast for a few seconds after Took one out, Used it up and Delete: each goes back as it was on the sheet

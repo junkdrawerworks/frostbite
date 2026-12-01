@@ -40,7 +40,7 @@ const placeOf = z => { const zz = zone(z); const f = zz && ledger.doc('freezers'
 
 function itemRow(it, showPlace = false) {
   const s = status(it);
-  return h('li', {}, h('button', { type: 'button', class: 'row', onclick: () => itemSheet(it) },
+  return h('li', {}, h('button', { type: 'button', class: 'row', 'data-key': 'item:' + it.id + (showPlace ? ':p' : ''), onclick: () => itemSheet(it) },
     h('span', { class: 'main' }, h('span', { class: 't' }, it.name + (it.qty > 1 ? ` × ${it.qty}` : '')),
       h('span', { class: 's' }, [showPlace ? placeOf(it.zone) : null, inFor(it.added), (CATS[it.cat] || CATS.other)[0]].filter(Boolean).join(' · '))),
     s.state !== 'ok' ? h('span', { class: 'chip ' + CHIP[s.state][0] }, CHIP[s.state][1]) : h('span', { class: 'meta' }, s.left > 0 ? `${s.left} mo left` : '')));
@@ -100,7 +100,7 @@ function renderZone(z) {
   const list = inZone(z.id);
   return [
     h('p', { class: 'crumb' }, h('a', { href: '#' }, '‹ All freezers')),
-    h('div', { class: 'tape-wrap' }, h('span', { class: 'tape-cap' }, f?.name || 'Freezer'), h('div', { class: 'tape' }, z.name)),
+    h('div', { class: 'tape-wrap' }, h('span', { class: 'tape-cap' }, f?.name || 'Freezer'), h('h2', { class: 'tape' }, z.name)),
     h('div', { class: 'btns stack' }, h('button', { type: 'button', class: 'btn big', onclick: () => addItem(z) }, 'Put something in')),
     list.length ? h('ul', { class: 'list' }, list.map(i => itemRow(i))) : h('p', { class: 'empty' }, 'Empty.'),
     h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn ghost', onclick: () => editZone(z) }, 'Rename or move')),

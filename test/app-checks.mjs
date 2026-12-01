@@ -70,10 +70,30 @@ export async function appChecks({ page, ctx, base, assert, problems }) {
   await (await import('./kit-checks.mjs')).focusChecks({ browser: ctx.browser(), base, assert, row: 'a.row[href="#chest-basket"]', name: 'Top basket',
     press: async p => { await p.locator('button.row', { hasText: 'Chicken thighs' }).focus(); await p.keyboard.press('Enter'); await p.click('dialog[open] >> text=Took one out'); },
     kept: 'button.row[data-key="item:i1"]' });
+  // a field is named by its label alone, and its hint is its description
+  await (await import('./kit-checks.mjs')).sheetNames({ browser: ctx.browser(), base, assert, open: ['h2 .fz >> nth=0'],
+    fields: [['Empty by (optional)', 'For a move or a defrost: the home page counts down what\'s left in it, and Eat these first lists all of it.'], ['Name', '']] });
+  await tookOutKeys({ ctx, base, assert });
   // what a screen reader is handed: a press's toast, not the screen; a search said once typing stops
   await (await import('./kit-checks.mjs')).liveChecks({ browser: ctx.browser(), base, assert, path: '#chest-basket', search: null,
     press: async p => { await p.click('.row >> text=Chicken thighs'); await p.click('dialog[open] >> text=Took one out'); } });
   await (await import('./kit-checks.mjs')).liveChecks({ browser: ctx.browser(), base, assert, search: '.search', words: 'chicken' });
+}
+
+// Took one out from the keyboard: the sheet, which has no fields, opens on its title (it opened on its first button,
+// Edit, so Enter edited the thing instead of taking one out), and names itself and says how many are in.
+async function tookOutKeys({ ctx, base, assert }) {
+  const desk = await ctx.browser().newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
+  try {
+    const p = await desk.newPage();
+    await p.goto(base + '?demo#chest-basket');
+    await p.locator('button.row', { hasText: 'Chicken thighs' }).focus();
+    await p.keyboard.press('Enter');
+    await p.getByRole('dialog', { name: 'Chicken thighs' }).waitFor();
+    assert.deepEqual(await p.evaluate(() => [document.activeElement.tagName, document.activeElement.textContent]), ['H2', 'Chicken thighs'], 'Took one out opened on a button');
+    await p.keyboard.press('Enter');
+    assert.equal(await p.locator('dialog[open]').count(), 1, 'Enter on the title pressed a button');
+  } finally { await desk.close(); }
 }
 
 // Undo, in the toast for a few seconds after Took one out, Used it up and Delete: each goes back as it was on the sheet
@@ -523,7 +543,7 @@ async function emptyByChecks({ page, base, assert }) {
   assert.equal(await page.locator('.due .row').count(), 4);
   await page.click('h2 .fz >> text=Kitchen freezer');
   await page.waitForSelector('dialog[open] h2 >> text=Kitchen freezer');
-  assert.equal(await page.locator('dialog[open] label[for=f-emptyBy] > span').textContent(), 'Empty by (optional)');
+  assert.equal(await page.locator('dialog[open] label[for=f-emptyBy]').textContent(), 'Empty by (optional)');
   await page.fill('#f-emptyBy', '0027-03-15');
   await page.click('dialog[open] button[type=submit]');
   assert.equal(await page.locator('dialog[open] [name=emptyBy]').evaluate(e => e.validationMessage), 'Check the year.');

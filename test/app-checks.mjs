@@ -70,6 +70,10 @@ export async function appChecks({ page, ctx, base, assert, problems }) {
   await (await import('./kit-checks.mjs')).focusChecks({ browser: ctx.browser(), base, assert, row: 'a.row[href="#chest-basket"]', name: 'Top basket',
     press: async p => { await p.locator('button.row', { hasText: 'Chicken thighs' }).focus(); await p.keyboard.press('Enter'); await p.click('dialog[open] >> text=Took one out'); },
     kept: 'button.row[data-key="item:i1"]' });
+  // what a screen reader is handed: a press's toast, not the screen; a search said once typing stops
+  await (await import('./kit-checks.mjs')).liveChecks({ browser: ctx.browser(), base, assert, path: '#chest-basket', search: null,
+    press: async p => { await p.click('.row >> text=Chicken thighs'); await p.click('dialog[open] >> text=Took one out'); } });
+  await (await import('./kit-checks.mjs')).liveChecks({ browser: ctx.browser(), base, assert, search: '.search', words: 'chicken' });
 }
 
 // Undo, in the toast for a few seconds after Took one out, Used it up and Delete: each goes back as it was on the sheet
@@ -154,11 +158,14 @@ async function undoChecks({ ctx, base, assert }) {
     await p.click('.row >> text=Pork shoulder');
     await p.click('dialog[open] >> text=Used it up');
     await p.waitForFunction(() => window.__frostbite.ledger.state === 'offline');
+    // the status line is said when it goes wrong (not at every Saving and Saved), and when it's right again
+    await p.waitForFunction(() => /^Offline — 2 waiting$/.test(document.querySelector('#said').textContent));   // the thing and its list entry
     await undo('Undone.');
     await p.waitForSelector('.row >> text=Pork shoulder');
     assert.equal(await p.evaluate(() => window.__frostbite.ledger.pending), 0, 'the undone press still waits to go');
     await phone.setOffline(false); down = false;
     await p.evaluate(() => window.__frostbite.ledger.sync(['freezers', 'zones', 'items']));
+    await p.waitForFunction(() => document.querySelector('#said').textContent === 'Up to date');
     assert.deepEqual([google.t, item('a1')._deleted], [before, undefined], 'an undone press reached the sheet');
   } finally { await phone.close(); }
 }

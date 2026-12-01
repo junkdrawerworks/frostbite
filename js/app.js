@@ -1,6 +1,6 @@
 // Frostbite: a sticker on each freezer shelf or bin. Tap it to see what's in there and how long it's been frozen,
 // add what you put in, and take out what you use. The oldest things come up first, here and on the Dispatch slip.
-import { $, $$, h, mount, toast, undoToast, sheet, confirmSheet, route, go, dayText, ageText, agoText, daysSince, today, buzz, held, sampleLink, onRoute } from './kit/ui.js';
+import { $, $$, h, mount, toast, undoToast, announce, sayFound, sayLedger, sheet, confirmSheet, route, go, dayText, ageText, agoText, daysSince, today, buzz, held, sampleLink, onRoute } from './kit/ui.js';
 import { Ledger, watchConnectLinks, refusal, refusedLine, STILL_LOADING } from './kit/ledger.js';
 import { tagUrl, uniqueSlug, newId } from './kit/tags.js';
 import { nfcPanel } from './kit/panel.js';
@@ -66,8 +66,11 @@ function renderHome() {
     const q = query.trim(), list = q ? findFood(q) : [];
     home.hidden = !!q; hits.hidden = !q;
     mount(hits, !q ? [] : list.length ? list.map(i => itemRow(i, true)) : h('li', { class: 'empty' }, `No "${q}" in any freezer.`));
+    return list.length;
   };
-  const search = items().length || query ? h('input', { class: 'search', type: 'search', placeholder: 'Do I have…', value: query, 'aria-label': 'Search the freezers', oninput: e => { query = e.target.value; show(); } }) : null;
+  // what it found is said once typing stops (the list under the box isn't read out at every letter)
+  const search = items().length || query ? h('input', { class: 'search', type: 'search', placeholder: 'Do I have…', value: query, 'aria-label': 'Search the freezers',
+    oninput: e => { query = e.target.value; const n = show(); if (query.trim()) sayFound(n, `No "${query.trim()}" in any freezer.`); else announce(''); } }) : null;
   show();
   return [ends.map(({ f, e }) => h('div', { class: 'notice warn empty-by' }, h('p', {}, h('b', {}, `${f.name}: ${e.head}`), ' ', e.text))), search, hits, home];
 }
@@ -320,6 +323,8 @@ function render() {
 }
 onRoute(render);
 ledger.on(() => { const st = $('#sync'); if (st) { st.className = 'sync ' + ledger.state; st.textContent = ledger.statusText(); } });
+// The ledger's line said aloud only when it goes wrong, and when it's saved again after that
+sayLedger(ledger);
 render();
 ledger.keepUp(COLLS, render);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

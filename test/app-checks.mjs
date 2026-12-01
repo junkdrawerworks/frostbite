@@ -65,6 +65,98 @@ export async function appChecks({ page, ctx, base, assert, problems }) {
   await stickerTaken({ ctx, base, assert });
   await firstSticker({ ctx, base, assert });
   await shopChecks({ ctx, base, assert });
+  await undoChecks({ ctx, base, assert });
+}
+
+// Undo, in the toast for a few seconds after Took one out, Used it up and Delete: each goes back as it was on the sheet
+// too; the shopping list entry is taken back only while Home Assistant hasn't got it; a change another phone made since
+// is never undone (the page shows that phone's); a press made with no connection is undone without sending anything.
+async function undoChecks({ ctx, base, assert }) {
+  const { DemoLedger } = await import(new URL('../js/kit/ledger.js', import.meta.url));
+  const google = new DemoLedger({ 'frostbite.freezers': [{ id: 'chest', name: 'Chest freezer' }],
+    'frostbite.zones': [{ id: 'chest-basket', name: 'Top basket', freezer: 'chest' }, { id: 'chest-spare', name: 'Spare bin', freezer: 'chest' }],
+    'frostbite.items': [{ id: 'a1', name: 'Pork shoulder', zone: 'chest-basket', qty: 1, added: '2026-05-01', cat: 'steak' },
+      { id: 'a2', name: 'Chicken thighs', zone: 'chest-basket', qty: 3, added: '2026-06-01', cat: 'pieces' },
+      { id: 'a3', name: 'Salmon fillets', zone: 'chest-basket', qty: 2, added: '2026-10-10', cat: 'fattyfish' }] });
+  const phone = await ctx.browser().newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+  try {
+    let down = false;   // no connection: Playwright's route would still answer, as no real sheet can
+    await phone.route('https://script.google.com/**', route => down ? route.abort('internetdisconnected')
+      : route.fulfill({ contentType: 'application/json', body: JSON.stringify(google.handle(JSON.parse(route.request().postData() || '{}'))) }));
+    await phone.addInitScript(() => { try { localStorage.getItem('frostbite.ledger') || localStorage.setItem('frostbite.ledger',
+      JSON.stringify({ url: 'https://script.google.com/macros/s/AKfyTEST/exec', key: 'k'.repeat(40) })); } catch {} });
+    const p = await phone.newPage();
+    const saved = () => p.waitForFunction(() => /^(Up to date|Saved)$/.test(document.querySelector('#sync').textContent) && !window.__frostbite.ledger.pending);
+    const undo = async said => { await p.click('#toast.show .toast-act'); await p.waitForSelector(`#toast.show >> text=${said}`); };
+    const item = id => google.store['frostbite.items'][id];
+    await p.goto(base + '#chest-basket');
+    await p.waitForSelector('.row >> text=Pork shoulder');
+    // Took one out, answered by the sheet, then Undo
+    await p.click('.row >> text=Chicken thighs');
+    await p.click('dialog[open] >> text=Took one out');
+    await p.waitForSelector('#toast.show >> text=2 left.');
+    assert.equal(await p.locator('#toast.show .toast-act').textContent(), 'Undo');
+    await saved();
+    assert.equal(item('a2').qty, 2);
+    await undo('Undone.');
+    await p.waitForSelector('.row >> text=Chicken thighs × 3');
+    await saved();
+    assert.equal(item('a2').qty, 3, 'the sheet still has two');
+    // the last one, on the shopping list; Home Assistant takes the entry before Undo: the pork comes back, the entry stays
+    await p.click('.row >> text=Pork shoulder');
+    await p.locator('dialog[open] label.shop input').check();
+    await p.click('dialog[open] >> text=Used it up');
+    await saved();
+    const [entry] = Object.values(google.store['larder.queue']);
+    google.write('larder.queue', { ...entry, synced: true });
+    await undo('Undone, but Home Assistant has it on the shopping list already: tick it off there.');
+    await p.waitForSelector('.row >> text=Pork shoulder');
+    await saved();
+    assert.deepEqual([item('a1')._deleted, google.store['larder.queue'][entry.id].synced, google.store['larder.queue'][entry.id]._deleted], [undefined, true, undefined]);
+    // Used it up again, and Undo before Home Assistant: the entry goes too
+    await p.click('.row >> text=Pork shoulder');
+    await p.click('dialog[open] >> text=Used it up');
+    await saved();
+    const second = Object.values(google.store['larder.queue']).find(q => q.id !== entry.id);
+    await undo('Undone.');
+    await saved();
+    assert.deepEqual([item('a1')._deleted, google.store['larder.queue'][second.id]._deleted], [undefined, true]);
+    // another phone changed it after the press: not undone, and this page shows that phone's
+    await p.click('.row >> text=Salmon fillets');
+    await p.click('dialog[open] >> text=Took one out');
+    await saved();
+    google.write('frostbite.items', { ...item('a3'), qty: 5, note: 'from the shop' });
+    await undo('Not undone: it was changed on another phone or laptop since.');
+    await p.waitForSelector('.row >> text=Salmon fillets × 5');
+    assert.equal(item('a3').qty, 5);
+    // Delete a shelf: home, and Undo brings it back and goes back to it
+    await p.goto(base + '#chest-spare');
+    await p.click('text=Rename or move');
+    await p.click('dialog[open] button.danger');
+    await p.click('dialog[open] button[type=submit]');
+    await p.waitForSelector('#toast.show >> text=Spare bin deleted.');
+    await saved();
+    assert.equal(google.store['frostbite.zones']['chest-spare']._deleted, true);
+    await undo('Undone.');
+    await p.waitForSelector('.tape >> text=Spare bin');
+    assert.equal(await p.evaluate(() => location.hash), '#chest-spare');
+    await saved();
+    assert.equal(google.store['frostbite.zones']['chest-spare']._deleted, undefined);
+    // with no connection: Used it up, Undo, and nothing reaches the sheet when the connection comes back
+    await p.goto(base + '#chest-basket');
+    await p.waitForSelector('.row >> text=Chicken thighs × 3');
+    const before = google.t;
+    await phone.setOffline(true); down = true;
+    await p.click('.row >> text=Pork shoulder');
+    await p.click('dialog[open] >> text=Used it up');
+    await p.waitForFunction(() => window.__frostbite.ledger.state === 'offline');
+    await undo('Undone.');
+    await p.waitForSelector('.row >> text=Pork shoulder');
+    assert.equal(await p.evaluate(() => window.__frostbite.ledger.pending), 0, 'the undone press still waits to go');
+    await phone.setOffline(false); down = false;
+    await p.evaluate(() => window.__frostbite.ledger.sync(['freezers', 'zones', 'items']));
+    assert.deepEqual([google.t, item('a1')._deleted], [before, undefined], 'an undone press reached the sheet');
+  } finally { await phone.close(); }
 }
 
 // Used it up, the last one: a tick box puts it on Larder's shopping list (an entry of Larder's shape, no item, which Home

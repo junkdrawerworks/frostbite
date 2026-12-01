@@ -1,6 +1,6 @@
 // Frostbite: a sticker on each freezer shelf or bin. Tap it to see what's in there and how long it's been frozen,
 // add what you put in, and take out what you use. The oldest things come up first, here and on the Dispatch slip.
-import { $, $$, h, mount, toast, sheet, confirmSheet, route, go, dayText, ageText, agoText, daysSince, today, buzz, held, sampleLink, onRoute } from './kit/ui.js';
+import { $, $$, h, mount, toast, undoToast, sheet, confirmSheet, route, go, dayText, ageText, agoText, daysSince, today, buzz, held, sampleLink, onRoute } from './kit/ui.js';
 import { Ledger, watchConnectLinks, refusal, refusedLine, STILL_LOADING } from './kit/ledger.js';
 import { tagUrl, uniqueSlug, newId } from './kit/tags.js';
 import { nfcPanel } from './kit/panel.js';
@@ -198,10 +198,17 @@ async function itemSheet(it) {
       box ? h('label', { class: 'pick shop' }, box, h('span', {}, 'Put it on the shopping list')) : null) });
   if (!v) return;
   if (v.__other) return editItem(it);
-  const listed = !!box?.checked && onShoppingList(it.name);
+  // Undo, for a few seconds, puts it back as it was, and takes the shopping list entry back while Home Assistant
+  // hasn't got it (the item comes back either way)
+  let listed = false;
+  const rec = ledger.undoable(() => {
+    listed = !!box?.checked && onShoppingList(it.name);
+    if ((it.qty || 1) > 1) ledger.put('items', { ...it, qty: it.qty - 1 }); else ledger.del('items', it.id);
+  });
   if (box) rememberShop(it.name, box.checked);
-  if ((it.qty || 1) > 1) ledger.put('items', { ...it, qty: it.qty - 1 }); else ledger.del('items', it.id);
-  buzz(40); toast(it.qty > 1 ? `${it.qty - 1} left.` : listed ? 'Gone, and on the shopping list. Home Assistant picks it up within five minutes.' : 'Gone.'); render();
+  buzz(40); render();
+  undoToast(it.qty > 1 ? `${it.qty - 1} left.` : listed ? 'Gone, and on the shopping list. Home Assistant picks it up within five minutes.' : 'Gone.', ledger, rec,
+    { render, said: failed => failed.every(f => f.app === 'larder') ? 'Undone, but Home Assistant has it on the shopping list already: tick it off there.' : '' });
 }
 
 // A kind Frostbite doesn't know (typed into the sheet by hand, or none at all) is offered as it is and kept on Save,
@@ -224,7 +231,13 @@ async function editItem(it) {
   dayField();
   const v = await open;
   if (!v) return;
-  if (v.__danger) { if (await confirmSheet(`Delete ${it.name}?`, 'For something thrown out or entered by mistake.', 'Delete', { danger: true })) ledger.del('items', it.id); render(); return; }
+  if (v.__danger) {
+    if (await confirmSheet(`Delete ${it.name}?`, 'For something thrown out or entered by mistake.', 'Delete', { danger: true })) {
+      const rec = ledger.undoable(() => ledger.del('items', it.id));
+      render(); undoToast('Deleted.', ledger, rec, { render });
+    }
+    render(); return;
+  }
   ledger.put('items', made(v));
   render();
 }
@@ -246,9 +259,8 @@ async function editFreezer(f, note = null) {
     const shelves = zones().filter(z => z.freezer === f.id), n = shelves.length;
     if (shelves.some(z => inZone(z.id).length)) { toast('Move or use up what\'s in its shelves first.', 'bad'); return null; }
     if (await confirmSheet(`Delete ${f.name}?`, !n ? 'It has no shelves.' : n === 1 ? 'Its shelf goes with it, and its sticker will open "not found".' : `Its ${n} shelves go with it, and their stickers will open "not found".`, 'Delete', { danger: true })) {
-      for (const z of shelves) ledger.del('zones', z.id);
-      ledger.del('freezers', f.id);
-      render();
+      const rec = ledger.undoable(() => { for (const z of shelves) ledger.del('zones', z.id); ledger.del('freezers', f.id); });
+      render(); undoToast(`${f.name} deleted.`, ledger, rec, { render });
     }
     return null;
   }
@@ -274,7 +286,10 @@ async function editZone(z, freezerId = z?.freezer, presetId = null) {
   if (!v) return;
   if (v.__danger) {
     if (inZone(z.id).length) { toast('Move or use up what\'s in it first.', 'bad'); return; }
-    if (await confirmSheet(`Delete ${z.name}?`, 'Its sticker will open "not found".', 'Delete', { danger: true })) { ledger.del('zones', z.id); go('#'); }
+    if (await confirmSheet(`Delete ${z.name}?`, 'Its sticker will open "not found".', 'Delete', { danger: true })) {
+      const rec = ledger.undoable(() => ledger.del('zones', z.id));
+      go('#'); undoToast(`${z.name} deleted.`, ledger, rec, { render, undone: () => go('#' + z.id) });
+    }
     return;
   }
   // another device made this sticker's shelf while the sheet was open (the list came in meanwhile): keep theirs

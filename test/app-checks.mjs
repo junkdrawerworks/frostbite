@@ -74,6 +74,8 @@ export async function appChecks({ page, ctx, base, assert, problems }) {
   await (await import('./kit-checks.mjs')).sheetNames({ browser: ctx.browser(), base, assert, open: ['h2 .fz >> nth=0'],
     fields: [['Empty by (optional)', 'For a move or a defrost: the home page counts down what\'s left in it, and Eat these first lists all of it.'], ['Name', '']] });
   await tookOutKeys({ ctx, base, assert });
+  // the phone's text at 150% and 200%: names read whole, nothing runs off the screen
+  await (await import('./kit-checks.mjs')).zoomChecks({ browser: ctx.browser(), base, assert, hashes: ['', '#chest-basket'], sheet: { hash: '#chest-basket', open: ['button.row >> nth=0'] } });
   // what a screen reader is handed: a press's toast, not the screen; a search said once typing stops
   await (await import('./kit-checks.mjs')).liveChecks({ browser: ctx.browser(), base, assert, path: '#chest-basket', search: null,
     press: async p => { await p.click('.row >> text=Chicken thighs'); await p.click('dialog[open] >> text=Took one out'); } });

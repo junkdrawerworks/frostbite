@@ -1,6 +1,6 @@
 // Frostbite: a sticker on each freezer shelf or bin. Tap it to see what's in there and how long it's been frozen,
 // add what you put in, and take out what you use. The oldest things come up first, here and on the Dispatch slip.
-import { $, $$, h, mount, toast, undoToast, announce, sayFound, sayLedger, sheet, confirmSheet, route, go, dayText, ageText, agoText, daysSince, today, buzz, held, sampleLink, onRoute } from './kit/ui.js';
+import { $, $$, h, mount, toast, undoToast, announce, sayFound, sayLedger, sheet, confirmSheet, route, go, dayText, ageText, agoText, daysSince, today, buzz, held, sampleLink, onRoute, crumb } from './kit/ui.js';
 import { Ledger, watchConnectLinks, refusal, refusedLine, STILL_LOADING } from './kit/ledger.js';
 import { tagUrl, uniqueSlug, newId } from './kit/tags.js';
 import { nfcPanel } from './kit/panel.js';
@@ -89,7 +89,7 @@ function homeParts(due, first, wait, more, listsAll) {
     }) }, h('span', { class: 't' }, f.name), ' ', h('span', { class: 'edit' }, 'Edit'))), f.place ? h('p', { class: 'muted' }, f.place) : null,
       h('ul', { class: 'list' }, zones().filter(z => z.freezer === f.id).map(z => {
         const n = inZone(z.id).reduce((t, i) => t + (i.qty || 1), 0);
-        return h('li', {}, h('a', { class: 'row', href: '#' + z.id }, h('span', { class: 'main' }, h('span', { class: 't' }, z.name), h('span', { class: 's' }, n ? `${n} thing${n > 1 ? 's' : ''}` : 'empty')), h('span', { class: 'meta' }, '›')));
+        return h('li', {}, h('a', { class: 'row', href: '#' + z.id }, h('span', { class: 'main' }, h('span', { class: 't' }, z.name), h('span', { class: 's' }, n ? `${n} thing${n > 1 ? 's' : ''}` : 'empty')), h('span', { class: 'meta', 'aria-hidden': 'true' }, '›')));
       })),
       h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn ghost', disabled: !!wait, onclick: fresh(() => editZone(null, f.id)) }, `Add a shelf to ${f.name}`)))),
     !freezers().length || wait ? h('p', { class: 'empty' }, wait || 'No freezers yet. Add one, then a sticker for each shelf or bin in it.') : null,
@@ -102,7 +102,7 @@ function renderZone(z) {
   const f = ledger.doc('freezers', z.freezer);
   const list = inZone(z.id);
   return [
-    h('p', { class: 'crumb' }, h('a', { href: '#' }, '‹ All freezers')),
+    crumb('#', 'All freezers'),
     h('div', { class: 'tape-wrap' }, h('span', { class: 'tape-cap' }, f?.name || 'Freezer'), h('h2', { class: 'tape' }, z.name)),
     h('div', { class: 'btns stack' }, h('button', { type: 'button', class: 'btn big', onclick: () => addItem(z) }, 'Put something in')),
     list.length ? h('ul', { class: 'list' }, list.map(i => itemRow(i))) : h('p', { class: 'empty' }, 'Empty.'),
@@ -312,7 +312,7 @@ function render() {
   let body;
   if (r.view === 'item') {
     const z = zone(r.id), wait = ledger.notReady('freezers', 'zones'), badId = refusal({ id: r.id });
-    body = z ? renderZone(z) : [h('p', { class: 'crumb' }, h('a', { href: '#' }, '‹ All freezers')), h('p', { class: 'empty' }, wait || (badId ? `"${r.id}" can't be a shelf's id: letters, digits and dashes only.` : 'This sticker isn\'t a shelf yet.')),
+    body = z ? renderZone(z) : [crumb('#', 'All freezers'), h('p', { class: 'empty' }, wait || (badId ? `"${r.id}" can't be a shelf's id: letters, digits and dashes only.` : 'This sticker isn\'t a shelf yet.')),
       !wait && !badId ? h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn', onclick: fresh(() => zone(r.id) ? render() : editZone(null, null, r.id)) }, 'Make it a shelf')) : null];
   } else body = renderHome();
   learnNames();   // what this page shows now, before anything in it is taken out

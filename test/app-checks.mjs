@@ -74,6 +74,8 @@ export async function appChecks({ page, ctx, base, assert, problems }) {
   await (await import('./kit-checks.mjs')).sheetNames({ browser: ctx.browser(), base, assert, open: ['h2 .fz >> nth=0'],
     fields: [['Empty by (optional)', 'For a move or a defrost: the home page counts down what\'s left in it, and Eat these first lists all of it.'], ['Name', '']] });
   await tookOutKeys({ ctx, base, assert });
+  // names a screen reader reads: no arrow drawn for the eye, every picture named
+  await (await import('./kit-checks.mjs')).nameChecks({ browser: ctx.browser(), base, assert, hashes: ['', '#chest-basket'], want: [['link', 'All freezers']] });
   // the phone's text at 150% and 200%: names read whole, nothing runs off the screen
   await (await import('./kit-checks.mjs')).zoomChecks({ browser: ctx.browser(), base, assert, hashes: ['', '#chest-basket'], sheet: { hash: '#chest-basket', open: ['button.row >> nth=0'] } });
   // what a screen reader is handed: a press's toast, not the screen; a search said once typing stops

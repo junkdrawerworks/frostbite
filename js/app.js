@@ -171,7 +171,7 @@ async function addItem(z, last = null) {
 }
 
 // The last one of something (one left, and nothing else in the freezers by that name) can go on the shopping list as
-// it's used up: an entry in Larder's list (larder.queue), which Home Assistant picks up by its words within five
+// it's used up: an entry in Larder's list (larder.queue), which the ledger's script adds to Groceries within five
 // minutes, sent with this app's other writes. It has no item (it isn't one of Larder's shelves or jars). The tick is
 // remembered per name on this device (frostbite.shop; the sample keeps it only while it's open).
 const fold = name => String(name || '').trim().toLowerCase();
@@ -201,7 +201,7 @@ async function itemSheet(it) {
       box ? h('label', { class: 'pick shop' }, box, h('span', {}, 'Put it on the shopping list')) : null) });
   if (!v) return;
   if (v.__other) return editItem(it);
-  // Undo, for a few seconds, puts it back as it was, and takes the shopping list entry back while Home Assistant
+  // Undo, for a few seconds, puts it back as it was, and takes the shopping list entry back while the ledger's script
   // hasn't got it (the item comes back either way)
   let listed = false;
   const rec = ledger.undoable(() => {
@@ -210,8 +210,8 @@ async function itemSheet(it) {
   });
   if (box) rememberShop(it.name, box.checked);
   buzz(40); render();
-  undoToast(it.qty > 1 ? `${it.qty - 1} left.` : listed ? 'Gone, and on the shopping list. Home Assistant picks it up within five minutes.' : 'Gone.', ledger, rec,
-    { render, said: failed => failed.every(f => f.app === 'larder') ? 'Undone, but Home Assistant has it on the shopping list already: tick it off there.' : '' });
+  undoToast(it.qty > 1 ? `${it.qty - 1} left.` : listed ? 'Gone, and on the shopping list. It reaches Groceries within five minutes.' : 'Gone.', ledger, rec,
+    { render, said: failed => failed.every(f => f.app === 'larder') ? 'Undone, but it\'s on your Groceries list already: tick it off there.' : '' });
 }
 
 // A kind Frostbite doesn't know (typed into the sheet by hand, or none at all) is offered as it is and kept on Save,

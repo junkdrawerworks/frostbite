@@ -101,7 +101,7 @@ async function tookOutKeys({ ctx, base, assert }) {
 }
 
 // Undo, in the toast for a few seconds after Took one out, Used it up and Delete: each goes back as it was on the sheet
-// too; the shopping list entry is taken back only while Home Assistant hasn't got it; a change another phone made since
+// too; the shopping list entry is taken back only while the ledger's script hasn't got it; a change another phone made since
 // is never undone (the page shows that phone's); a press made with no connection is undone without sending anything.
 async function undoChecks({ ctx, base, assert }) {
   const { DemoLedger } = await import(new URL('../js/kit/ledger.js', import.meta.url));
@@ -134,18 +134,18 @@ async function undoChecks({ ctx, base, assert }) {
     await p.waitForSelector('.row >> text=Chicken thighs × 3');
     await saved();
     assert.equal(item('a2').qty, 3, 'the sheet still has two');
-    // the last one, on the shopping list; Home Assistant takes the entry before Undo: the pork comes back, the entry stays
+    // the last one, on the shopping list; the ledger's script takes the entry before Undo: the pork comes back, the entry stays
     await p.click('.row >> text=Pork shoulder');
     await p.locator('dialog[open] label.shop input').check();
     await p.click('dialog[open] >> text=Used it up');
     await saved();
     const [entry] = Object.values(google.store['larder.queue']);
     google.write('larder.queue', { ...entry, synced: true });
-    await undo('Undone, but Home Assistant has it on the shopping list already: tick it off there.');
+    await undo("Undone, but it's on your Groceries list already: tick it off there.");
     await p.waitForSelector('.row >> text=Pork shoulder');
     await saved();
     assert.deepEqual([item('a1')._deleted, google.store['larder.queue'][entry.id].synced, google.store['larder.queue'][entry.id]._deleted], [undefined, true, undefined]);
-    // Used it up again, and Undo before Home Assistant: the entry goes too
+    // Used it up again, and Undo before the ledger's script: the entry goes too
     await p.click('.row >> text=Pork shoulder');
     await p.click('dialog[open] >> text=Used it up');
     await saved();
@@ -226,7 +226,7 @@ async function shopChecks({ ctx, base, assert }) {
     assert.equal(await box().isChecked(), false);
     await box().check();
     await p.click('dialog[open] >> text=Used it up');
-    await p.waitForSelector('.toast.show >> text=Gone, and on the shopping list. Home Assistant picks it up within five minutes.');
+    await p.waitForSelector('.toast.show >> text=Gone, and on the shopping list. It reaches Groceries within five minutes.');
     await p.waitForFunction(() => /^(Up to date|Saved)$/.test(document.querySelector('#sync').textContent));
     const q = Object.values(google.store['larder.queue'] || {});
     assert.deepEqual(q.map(x => [x.text, x.why, x.from, x.synced, 'item' in x]), [['Pork shoulder', 'out', 'frostbite', false, false]]);
